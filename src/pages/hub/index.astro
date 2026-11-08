@@ -4,7 +4,6 @@ import StandardLayout from '@/layouts/StandardLayout.astro';
 import Hero from '@/images/studentHub/hero.jpg';
 import AppHero from '@/features/studentHub/appHero/appHero.astro';
 import Article from '@/components/article/Article';
-import StudentResources from '@/features/studentHub/studentResources/studentResources.astro';
 import StudentProjects from '@/features/studentHub/studentProjects/studentProjects.astro';
 import { Image } from 'astro:assets';
 const isIOSBuild = process.env.IOS_BUILD === 'true';
@@ -49,7 +48,6 @@ const isIOSBuild = process.env.IOS_BUILD === 'true';
         </PageHero>
     }
     <Article>
-        {!isIOSBuild && <StudentResources />}
         <StudentProjects  />
     </Article>
 </StandardLayout>
