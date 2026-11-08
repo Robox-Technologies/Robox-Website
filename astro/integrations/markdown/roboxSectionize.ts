@@ -1,12 +1,11 @@
 import type { Plugin } from 'unified'
 import type { Root, RootContent, Parent } from 'mdast'
-
-// Resource articles are a single reading column, not the site's two-column articles.
-const RESOURCE_ARTICLES_DIR = '/src/features/resources/articles/'
+import { isResourceArticle } from './roboxResources'
 
 const plugin: Plugin<[], Root> = () => {
+    // Resource articles are a single reading column, not the site's two-column articles.
     return (tree, file) => {
-        if (!file.path?.replaceAll('\\', '/').includes(RESOURCE_ARTICLES_DIR)) transform(tree)
+        if (!isResourceArticle(file)) transform(tree)
     }
 }
 

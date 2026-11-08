@@ -1,0 +1,103 @@
+/*
+ * Code blocks and callouts built by the RoboxResources remark plugin. Unlayered on
+ * purpose: the base layer colours every `span` and `p` dark, and these need to win.
+ */
+
+.py-code {
+    margin: 24px 0;
+    overflow: hidden;
+    border: 3px solid var(--color-black);
+    border-radius: 16px;
+    background: var(--color-primary);
+}
+.py-code-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 16px;
+    background: var(--color-black);
+}
+.py-code-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.025em;
+    color: #ffffff;
+}
+.py-code-title::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background: var(--color-yellow);
+}
+.py-code-copy {
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #ffffff;
+}
+/* Shiki inlines its own overflow/wrap styles; only spacing and size are ours. */
+.py-code pre.astro-code {
+    margin: 0;
+    padding: 16px 20px;
+    font-size: 15px;
+    line-height: 1.65;
+    overflow-x: auto;
+}
+.py-code-output {
+    padding: 12px 16px;
+    border-top: 3px dashed var(--color-secondary);
+    background: var(--color-tone2);
+}
+.py-code-output-label {
+    margin: 0 0 4px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #5c6b70;
+}
+.py-code-output pre {
+    margin: 0;
+    font-size: 14px;
+    white-space: pre-wrap;
+    color: var(--color-black);
+}
+
+.callout {
+    position: relative;
+    margin: 24px 0;
+    overflow: hidden;
+    padding: 16px 20px 16px 32px;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 6px 6px 0 var(--color-drop-shadow);
+}
+.callout::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 12px;
+    background: var(--callout-accent);
+}
+.callout-tip {
+    --callout-accent: var(--color-yellow);
+}
+.callout-warning {
+    --callout-accent: var(--color-red);
+}
+.callout-try {
+    --callout-accent: var(--color-green);
+}
+.callout-title {
+    margin: 0 0 4px;
+    font-weight: 800;
+}
+.callout > :last-child {
+    margin-bottom: 0;
+}

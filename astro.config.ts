@@ -13,6 +13,8 @@ import mdx from '@astrojs/mdx'
 import sitemap from '@astrojs/sitemap'
 import { unified } from '@astrojs/markdown-remark'
 import RoboxSectionize from './astro/integrations/markdown/roboxSectionize'
+import RoboxResources from './astro/integrations/markdown/roboxResources'
+import { roboxCodeTheme } from './src/features/resources/codeTheme'
 import { syncPyodideAssets } from './astro/integrations/pyodide/syncPyodideAssets'
 import { syncRoboxlibAssets } from './astro/integrations/roboxlib/syncRoboxlibAssets'
 import { isNoindex, PRODUCTION_ORIGIN } from './src/data/seo'
@@ -118,7 +120,9 @@ export default defineConfig({
         },
     },
     markdown: {
-        processor: unified({ remarkPlugins: [RoboxSectionize] }),
+        processor: unified({ remarkPlugins: [RoboxSectionize, RoboxResources] }),
+        // Applies to every Markdown code block on the site, not just resource articles.
+        shikiConfig: { theme: roboxCodeTheme },
     },
 })
 function transformIOSBuild(): AstroIntegration {

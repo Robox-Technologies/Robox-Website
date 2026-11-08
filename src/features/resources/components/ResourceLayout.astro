@@ -4,6 +4,7 @@ import { findPage } from '../categories'
 import ArticleBand from './ArticleBand.astro'
 import ResourceSidebar from './ResourceSidebar.astro'
 import PrevNextLinks from './PrevNextLinks.astro'
+import '../styles/codeAndCallouts.css'
 
 interface Props {
     /** `<category>/<name>`, matching the article's URL. */
@@ -77,6 +78,7 @@ const { categories, page, prev, next } = await findPage(slug)
         .resource-prose :global(li) {
             margin: 4px 0;
         }
+        /* Inline code in running text only; code blocks style themselves. */
         .resource-prose :global(p > code),
         .resource-prose :global(li > code),
         .resource-prose :global(td > code) {
@@ -121,3 +123,7 @@ const { categories, page, prev, next } = await findPage(slug)
         }
     }
 </style>
+
+<script>
+    import '../copyCode'
+</script>
