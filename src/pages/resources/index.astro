@@ -1,0 +1,28 @@
+---
+import StandardLayout from '@/layouts/StandardLayout.astro'
+import Goober from '@/components/Goober.astro'
+import pentagon from '@/images/goobers/pentagon.svg'
+import ResourcesHero from '@/features/resources/components/ResourcesHero.astro'
+import CategoryCard from '@/features/resources/components/CategoryCard.astro'
+import { RESOURCE_CATEGORIES } from '@/features/resources/categories'
+---
+
+<StandardLayout
+    title="Resources"
+    description="Lesson plans, setup instructions, Python lessons and the roboxlib reference for Ro/Box."
+>
+    <ResourcesHero title="Resources" />
+
+    <div class="relative mx-auto w-full max-w-7xl px-8 py-16 md:px-16">
+        <Goober shape={pentagon} eyes class="top-10 right-16 w-42.5 max-[1000px]:hidden" eyesClass="top-[30%] left-[18%] w-[65%]" />
+
+        <h2 class="mb-4 max-w-190 text-4xl font-extrabold">Everything you need to teach, build and code</h2>
+        <p class="mb-12 max-w-190 text-xl leading-[150%]">
+            Whether you're planning a lesson, putting your Ro/Box together or writing your first line of Python, start here.
+        </p>
+
+        <div class="grid gap-10 lg:grid-cols-2">
+            {RESOURCE_CATEGORIES.map((category) => <CategoryCard category={category} />)}
+        </div>
+    </div>
+</StandardLayout>

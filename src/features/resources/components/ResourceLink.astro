@@ -1,0 +1,48 @@
+---
+import { ACCENT_BG, href, type Accent, type ResourcePage } from '../categories'
+
+interface Props {
+    page: ResourcePage
+    accent: Accent
+}
+
+const { page, accent } = Astro.props
+---
+
+<span class="flex items-center gap-3">
+    <span class:list={['h-2 w-2 shrink-0 rounded-full', ACCENT_BG[accent]]} aria-hidden="true"></span>
+    <a href={href(page.slug)} class="resource-link py-0.5 text-lg font-semibold">
+        {page.title}
+        <span class="resource-arrow" aria-hidden="true">→</span>
+    </a>
+</span>
+
+<style>
+    /* Clears 4.5:1 on white. */
+    .resource-link {
+        color: #1a6fa3;
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+    }
+    /* The base layer colours every span dark, so the arrow inherits explicitly. */
+    .resource-arrow {
+        display: inline-block;
+        margin-left: 4px;
+        color: inherit;
+        transition: transform 0.15s ease-out;
+    }
+    @media (hover: hover) {
+        .resource-link:hover .resource-arrow {
+            transform: translateX(4px);
+        }
+    }
+    .resource-link:focus-visible .resource-arrow {
+        transform: translateX(4px);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .resource-arrow {
+            transition: none;
+        }
+    }
+</style>
