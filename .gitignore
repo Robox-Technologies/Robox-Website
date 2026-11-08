@@ -31,3 +31,4 @@ pnpm-debug.log*
 
 .vscode/
 main.py
+docs/python-docs-writeup.md

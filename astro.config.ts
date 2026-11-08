@@ -31,6 +31,9 @@ export default defineConfig({
      */
     site: process.env.SITE_URL ?? PRODUCTION_ORIGIN,
     output: 'static',
+    redirects: {
+        '/teacher': '/resources',
+    },
     /*
      * Vite only exposes `PUBLIC_`-prefixed variables to client code, so the
      * publishable key has to be declared here to reach the browser under its

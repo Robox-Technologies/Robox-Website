@@ -70,6 +70,7 @@ export default function Footer() {
             <div className="flex w-full flex-col gap-8 px-8 py-10 md:flex-row md:justify-start md:gap-40 md:px-12">
                 <div className="flex flex-col gap-4">
                     <h2 className="text-2xl font-semibold">Pages</h2>
+                    <FooterLink href="/resources">Resources</FooterLink>
                     <FooterLink href="/hub">Ro/Box Hub</FooterLink>
                     <FooterLink href="/shop">Shop</FooterLink>
                 </div>

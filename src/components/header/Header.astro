@@ -3,7 +3,7 @@ import Clipper from '../Clipper'
 import HeaderLink from './HeaderLink'
 import Logo from '@/images/logo-full.svg?react'
 import WorkshopLogo from '@/images/logo-workshop.svg?react'
-import { faCompass } from '@fortawesome/free-solid-svg-icons'
+import { faCompass, faGraduationCap } from '@fortawesome/free-solid-svg-icons'
 import StoreLink from './StoreLink'
 import CartIcon from '@/components/shop/cart/CartIcon'
 
@@ -77,6 +77,13 @@ const linksInsetTight = headerEndPadding * 2
                 >
                     Ro/Box Hub
                 </HeaderLink>
+                <HeaderLink
+                    icon={faGraduationCap}
+                    className="text-white max-[1050px]:hidden"
+                    href="/resources"
+                >
+                    Resources
+                </HeaderLink>
                 {type === 'standard' && (
                     <StoreLink className="max-[1050px]:hidden" />
                 )}
@@ -129,6 +136,13 @@ const linksInsetTight = headerEndPadding * 2
             className={isWorkshop ? 'text-white' : ''}
         >
             Ro/Box Hub
+        </HeaderLink>
+        <HeaderLink
+            icon={faGraduationCap}
+            href="/resources"
+            className={isWorkshop ? 'text-white' : ''}
+        >
+            Resources
         </HeaderLink>
         {type === 'standard' && <StoreLink className="w-fit" />}
     </div>
