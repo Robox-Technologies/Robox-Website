@@ -1,8 +1,13 @@
 import type { Plugin } from 'unified'
 import type { Root, RootContent, Parent } from 'mdast'
 
+// Resource articles are a single reading column, not the site's two-column articles.
+const RESOURCE_ARTICLES_DIR = '/src/features/resources/articles/'
+
 const plugin: Plugin<[], Root> = () => {
-    return transform
+    return (tree, file) => {
+        if (!file.path?.replaceAll('\\', '/').includes(RESOURCE_ARTICLES_DIR)) transform(tree)
+    }
 }
 
 function transform(tree: Root): void {

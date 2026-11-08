@@ -1,0 +1,20 @@
+---
+import type { GetStaticPaths } from 'astro'
+import { getCollection, render } from 'astro:content'
+import ResourceLayout from '@/features/resources/components/ResourceLayout.astro'
+
+export const getStaticPaths = (async () => {
+    const articles = await getCollection('resources')
+    return articles.map((article) => {
+        const [category, slug] = article.id.split('/')
+        return { params: { category, slug }, props: { article } }
+    })
+}) satisfies GetStaticPaths
+
+const { article } = Astro.props
+const { Content } = await render(article)
+---
+
+<ResourceLayout slug={article.id}>
+    <Content />
+</ResourceLayout>

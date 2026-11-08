@@ -4,7 +4,9 @@ import Goober from '@/components/Goober.astro'
 import pentagon from '@/images/goobers/pentagon.svg'
 import ResourcesHero from '@/features/resources/components/ResourcesHero.astro'
 import CategoryCard from '@/features/resources/components/CategoryCard.astro'
-import { RESOURCE_CATEGORIES } from '@/features/resources/categories'
+import { getResourceCategories } from '@/features/resources/categories'
+
+const categories = await getResourceCategories()
 ---
 
 <StandardLayout
@@ -22,7 +24,7 @@ import { RESOURCE_CATEGORIES } from '@/features/resources/categories'
         </p>
 
         <div class="grid gap-10 lg:grid-cols-2">
-            {RESOURCE_CATEGORIES.map((category) => <CategoryCard category={category} />)}
+            {categories.map((category) => <CategoryCard category={category} />)}
         </div>
     </div>
 </StandardLayout>

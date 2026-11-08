@@ -1,0 +1,141 @@
+---
+import { ACCENT_BG, ACCENT_BORDER, href, type ResourceCategory } from '../categories'
+
+interface Props {
+    categories: ResourceCategory[]
+    currentSlug: string
+    currentCategory: string
+}
+
+const { categories, currentSlug, currentCategory } = Astro.props
+const visible = categories.filter((category) => category.pages.length > 0)
+---
+
+<nav class="resource-sidebar w-62.5 shrink-0" aria-label="Resources">
+    <details class="resource-nav" open>
+        <summary class="resource-nav-summary button-interactive mb-4 rounded-xl bg-white px-4 py-3 font-bold box-shadow">
+            Browse resources
+        </summary>
+        {
+            visible.map((category) => (
+                <details
+                    class="resource-nav-section mb-6"
+                    data-section={category.id}
+                    data-current={category.id === currentCategory ? '' : undefined}
+                    open={category.id === currentCategory}
+                >
+                    <summary class="resource-nav-section-summary mb-3 flex cursor-pointer items-center gap-2 text-sm font-extrabold tracking-wider uppercase">
+                        <span class:list={['h-3 w-3 shrink-0 rounded-full', ACCENT_BG[category.accent]]} aria-hidden="true" />
+                        {category.title}
+                        <span class="resource-nav-chevron ml-auto" aria-hidden="true">▾</span>
+                    </summary>
+                    <ul class="plain mb-2 flex flex-col gap-1 border-l-[3px] border-tone2">
+                        {category.pages.map((page) => {
+                            const active = page.slug === currentSlug
+                            return (
+                                <li>
+                                    <a
+                                        href={href(page.slug)}
+                                        aria-current={active ? 'page' : undefined}
+                                        class:list={[
+                                            '-ml-0.75 block border-l-[3px] py-1.5 pl-4 transition-colors',
+                                            active
+                                                ? ['font-bold', ACCENT_BORDER[category.accent]]
+                                                : 'border-transparent text-[#5c6b70] hover:border-secondary',
+                                        ]}
+                                    >
+                                        {page.title}
+                                    </a>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                </details>
+            ))
+        }
+    </details>
+    {/* Inline so remembered sections open before first paint. */}
+    <script is:inline>
+        try {
+            const stored = JSON.parse(localStorage.getItem('resources-nav-open') || '{}')
+            document.querySelectorAll('.resource-nav-section:not([data-current])').forEach((el) => {
+                if (stored[el.dataset.section]) el.open = true
+            })
+        } catch {}
+    </script>
+</nav>
+
+<style>
+    .resource-sidebar {
+        position: sticky;
+        top: calc(64px + 32px);
+        align-self: flex-start;
+        max-height: calc(100vh - 64px - 64px);
+        overflow-y: auto;
+    }
+    /* The summary only exists for phones; on desktop the sidebar is always open. */
+    .resource-nav-summary {
+        display: none;
+        list-style: none;
+        cursor: pointer;
+    }
+    .resource-nav-summary::-webkit-details-marker,
+    .resource-nav-section-summary::-webkit-details-marker {
+        display: none;
+    }
+    .resource-nav-section-summary {
+        list-style: none;
+    }
+    .resource-nav-chevron {
+        color: inherit;
+        transform: rotate(-90deg);
+        transition: transform 0.15s ease-out;
+    }
+    .resource-nav-section[open] .resource-nav-chevron {
+        transform: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .resource-nav-chevron {
+            transition: none;
+        }
+    }
+
+    @media (max-width: 1000px) {
+        .resource-sidebar {
+            position: static;
+            width: 100%;
+            max-height: none;
+        }
+        .resource-nav-summary {
+            display: block;
+        }
+        .resource-nav-summary::after {
+            content: '▾';
+            float: right;
+        }
+        .resource-nav[open] .resource-nav-summary::after {
+            content: '▴';
+        }
+    }
+</style>
+
+<script>
+    // Phones start with the menu folded away so the article comes first.
+    if (window.matchMedia('(max-width: 1000px)').matches) {
+        document.querySelector('.resource-nav')?.removeAttribute('open')
+    }
+
+    // The current section always opens, so its toggle is saved too and applies when it isn't current.
+    const NAV_KEY = 'resources-nav-open'
+    document.querySelectorAll<HTMLDetailsElement>('.resource-nav-section').forEach((section) => {
+        section.addEventListener('toggle', () => {
+            try {
+                const stored = JSON.parse(localStorage.getItem(NAV_KEY) || '{}') as Record<string, boolean>
+                stored[section.dataset.section!] = section.open
+                localStorage.setItem(NAV_KEY, JSON.stringify(stored))
+            } catch {
+                // Storage can be unavailable (private mode); the sidebar works without it.
+            }
+        })
+    })
+</script>
