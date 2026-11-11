@@ -1,8 +1,10 @@
 import { getCollection } from 'astro:content'
+import { fetchGroups } from './api.server'
+import type { Accent } from './cms-types'
 
 export const RESOURCES_ROOT = '/resources'
 
-export type Accent = 'blue' | 'green' | 'yellow' | 'red'
+export type { Accent }
 
 export const ACCENT_BG: Record<Accent, string> = {
     blue: 'bg-blue',
@@ -34,7 +36,7 @@ export type ResourcePage = {
 }
 
 type CategoryInfo = {
-    /** Folder under src/features/resources/articles, anchor on the index page, and the URL segment. */
+    /** Group slug: anchor on the index page and the URL segment. */
     id: string
     title: string
     tag: string
@@ -44,50 +46,39 @@ type CategoryInfo = {
 
 export type ResourceCategory = CategoryInfo & { pages: ResourcePage[] }
 
-// Order here is the order on the index page and in the sidebar.
-const CATEGORIES: CategoryInfo[] = [
-    {
-        id: 'lesson-plans',
-        title: 'Lesson Plans',
-        tag: 'Teach',
-        blurb: 'Classroom-ready lessons for teaching robotics and coding with Ro/Box.',
-        accent: 'red',
-    },
-    {
-        id: 'instructions',
-        title: 'Instructions',
-        tag: 'Set up',
-        blurb: 'Assembling, connecting and looking after your Ro/Box.',
-        accent: 'yellow',
-    },
-    {
-        id: 'python-guides',
-        title: 'Python Guides',
-        tag: 'Learn',
-        blurb: 'Short, hands-on lessons that teach Python by making your robot do things.',
-        accent: 'green',
-    },
-    {
-        id: 'python-reference',
-        title: 'Library Reference',
-        tag: 'Look it up',
-        blurb: 'Every class and method in roboxlib, with parameters and examples.',
-        accent: 'blue',
-    },
-]
+// Built in the repo, not the CMS (which reserves this slug), and always listed last.
+const LIBRARY_REFERENCE: CategoryInfo = {
+    id: 'python-reference',
+    title: 'Library Reference',
+    tag: 'Look it up',
+    blurb: 'Every class and method in roboxlib, with parameters and examples.',
+    accent: 'blue',
+}
 
+// Add a page here and create src/pages/resources/python-reference/<name>.astro.
+const LIBRARY_REFERENCE_PAGES: ResourcePage[] = []
+
+/** CMS groups in CMS order, then the Library Reference. */
 export async function getResourceCategories(): Promise<ResourceCategory[]> {
-    const articles = (await getCollection('resources')).sort((a, b) => a.data.order - b.data.order)
-    return CATEGORIES.map((category) => ({
-        ...category,
-        pages: articles
-            .filter((article) => article.id.split('/')[0] === category.id)
-            .map((article) => ({
-                title: article.data.title,
-                slug: article.id,
-                blurb: article.data.description,
-            })),
-    }))
+    const [groups, items] = await Promise.all([fetchGroups(), getCollection('resources')])
+    const articles = items.sort((a, b) => a.data.order - b.data.order)
+    const cmsCategories = [...groups]
+        .sort((a, b) => a.order - b.order)
+        .map((group) => ({
+            id: group.slug,
+            title: group.title,
+            tag: group.tag,
+            blurb: group.blurb,
+            accent: group.accent,
+            pages: articles
+                .filter((article) => article.data.group === group.slug)
+                .map((article) => ({
+                    title: article.data.title,
+                    slug: article.id,
+                    blurb: article.data.description,
+                })),
+        }))
+    return [...cmsCategories, { ...LIBRARY_REFERENCE, pages: LIBRARY_REFERENCE_PAGES }]
 }
 
 export const href = (slug: string) => `${RESOURCES_ROOT}/${slug}`

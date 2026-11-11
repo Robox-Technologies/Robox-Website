@@ -1,16 +1,54 @@
 import { defineCollection } from 'astro:content'
-import { glob } from 'astro/loaders'
 import { z } from 'astro/zod'
+import { fetchContent, fetchIssues } from '@/features/resources/api.server'
 
-// Each Markdown file in src/features/resources/articles/<category>/ is one article, at /resources/<category>/<file name>.
+// The remark plugins recognise resource articles by path. API content has no file, so each
+// body is rendered as if it lived here; the folder doesn't need to exist.
+const ARTICLES_DIR = './src/features/resources/articles/'
+
+// Entry IDs are `<group>/<slug>`, the same as the URL under /resources.
 const resources = defineCollection({
-    loader: glob({ pattern: '**/*.md', base: './src/features/resources/articles' }),
+    loader: {
+        name: 'robox-resources',
+        load: async ({ store, renderMarkdown, logger }) => {
+            const items = await fetchContent()
+            for (const issue of await fetchIssues()) {
+                logger.warn(`${issue.severity} ${issue.target}: ${issue.message}`)
+            }
+
+            store.clear()
+            for (const item of items) {
+                const id = `${item.group}/${item.slug}`
+                store.set({
+                    id,
+                    data: { ...item },
+                    digest: item.updatedAt,
+                    rendered: item.body
+                        ? await renderMarkdown(item.body, {
+                              fileURL: new URL(`${ARTICLES_DIR}${id}.md`, `file://${process.cwd()}/`),
+                          })
+                        : undefined,
+                })
+            }
+        },
+    },
     schema: z.object({
+        kind: z.enum(['article', 'file']),
+        group: z.string(),
+        slug: z.string(),
         title: z.string(),
-        /** One line under the title, and the page's search description. */
         description: z.string(),
-        /** Position in its category, lowest first. */
         order: z.number(),
+        updatedAt: z.string(),
+        body: z.string().optional(),
+        file: z
+            .object({
+                url: z.string(),
+                byteSize: z.number().nullable(),
+                type: z.string(),
+                name: z.string(),
+            })
+            .optional(),
     }),
 })
 

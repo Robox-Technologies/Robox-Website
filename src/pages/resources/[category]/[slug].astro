@@ -2,6 +2,7 @@
 import type { GetStaticPaths } from 'astro'
 import { getCollection, render } from 'astro:content'
 import ResourceLayout from '@/features/resources/components/ResourceLayout.astro'
+import FileDownload from '@/features/resources/components/FileDownload.astro'
 
 export const getStaticPaths = (async () => {
     const articles = await getCollection('resources')
@@ -12,9 +13,10 @@ export const getStaticPaths = (async () => {
 }) satisfies GetStaticPaths
 
 const { article } = Astro.props
+const { file } = article.data
 const { Content } = await render(article)
 ---
 
 <ResourceLayout slug={article.id}>
-    <Content />
+    {file ? <FileDownload file={file} /> : <Content />}
 </ResourceLayout>

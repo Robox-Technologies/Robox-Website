@@ -18,6 +18,10 @@ import { roboxCodeTheme } from './src/features/resources/codeTheme'
 import { syncPyodideAssets } from './astro/integrations/pyodide/syncPyodideAssets'
 import { syncRoboxlibAssets } from './astro/integrations/roboxlib/syncRoboxlibAssets'
 import { isNoindex, PRODUCTION_ORIGIN } from './src/data/seo'
+import { fetchRedirects } from './src/features/resources/api.server'
+
+// Renamed CMS articles: old path → current path.
+const resourceRedirects = Object.fromEntries((await fetchRedirects()).map((r) => [r.from, r.to]))
 
 export default defineConfig({
     srcDir: 'src',
@@ -35,6 +39,7 @@ export default defineConfig({
     output: 'static',
     redirects: {
         '/teacher': '/resources',
+        ...resourceRedirects,
     },
     /*
      * Vite only exposes `PUBLIC_`-prefixed variables to client code, so the

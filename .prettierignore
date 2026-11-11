@@ -7,3 +7,4 @@ package-lock.json
 
 # static + vendored assets, incl. the Pyodide runtime synced from node_modules
 public/
+src/features/resources/cms-types.ts
