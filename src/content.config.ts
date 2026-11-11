@@ -1,8 +1,8 @@
 import { defineCollection } from 'astro:content'
 import { z } from 'astro/zod'
-import { fetchContent, fetchIssues } from '@/features/resources/api.server'
+import { getResources } from '@/features/resources/api.server'
 
-// The remark plugins recognise resource articles by path. API content has no file, so each
+// The remark plugins recognise resource articles by path. CMS content has no file, so each
 // body is rendered as if it lived here; the folder doesn't need to exist.
 const ARTICLES_DIR = './src/features/resources/articles/'
 
@@ -10,11 +10,8 @@ const ARTICLES_DIR = './src/features/resources/articles/'
 const resources = defineCollection({
     loader: {
         name: 'robox-resources',
-        load: async ({ store, renderMarkdown, logger }) => {
-            const items = await fetchContent()
-            for (const issue of await fetchIssues()) {
-                logger.warn(`${issue.severity} ${issue.target}: ${issue.message}`)
-            }
+        load: async ({ store, renderMarkdown }) => {
+            const { items } = await getResources()
 
             store.clear()
             for (const item of items) {
@@ -33,7 +30,6 @@ const resources = defineCollection({
         },
     },
     schema: z.object({
-        kind: z.enum(['article', 'file']),
         group: z.string(),
         slug: z.string(),
         title: z.string(),

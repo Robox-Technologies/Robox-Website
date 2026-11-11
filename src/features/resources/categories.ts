@@ -1,10 +1,9 @@
 import { getCollection } from 'astro:content'
-import { fetchGroups } from './api.server'
-import type { Accent } from './cms-types'
+import { getResources } from './api.server'
 
 export const RESOURCES_ROOT = '/resources'
 
-export type { Accent }
+export type Accent = 'blue' | 'green' | 'yellow' | 'red'
 
 export const ACCENT_BG: Record<Accent, string> = {
     blue: 'bg-blue',
@@ -60,25 +59,29 @@ const LIBRARY_REFERENCE_PAGES: ResourcePage[] = []
 
 /** CMS groups in CMS order, then the Library Reference. */
 export async function getResourceCategories(): Promise<ResourceCategory[]> {
-    const [groups, items] = await Promise.all([fetchGroups(), getCollection('resources')])
+    const [{ groups }, items] = await Promise.all([
+        getResources(),
+        getCollection('resources'),
+    ])
     const articles = items.sort((a, b) => a.data.order - b.data.order)
-    const cmsCategories = [...groups]
-        .sort((a, b) => a.order - b.order)
-        .map((group) => ({
-            id: group.slug,
-            title: group.title,
-            tag: group.tag,
-            blurb: group.blurb,
-            accent: group.accent,
-            pages: articles
-                .filter((article) => article.data.group === group.slug)
-                .map((article) => ({
-                    title: article.data.title,
-                    slug: article.id,
-                    blurb: article.data.description,
-                })),
-        }))
-    return [...cmsCategories, { ...LIBRARY_REFERENCE, pages: LIBRARY_REFERENCE_PAGES }]
+    const cmsCategories = groups.map((group) => ({
+        id: group.slug,
+        title: group.title,
+        tag: group.tag,
+        blurb: group.blurb,
+        accent: group.accent,
+        pages: articles
+            .filter((article) => article.data.group === group.slug)
+            .map((article) => ({
+                title: article.data.title,
+                slug: article.id,
+                blurb: article.data.description,
+            })),
+    }))
+    return [
+        ...cmsCategories,
+        { ...LIBRARY_REFERENCE, pages: LIBRARY_REFERENCE_PAGES },
+    ]
 }
 
 export const href = (slug: string) => `${RESOURCES_ROOT}/${slug}`
@@ -86,7 +89,9 @@ export const href = (slug: string) => `${RESOURCES_ROOT}/${slug}`
 /** The page for `slug`, every category (for the sidebar), and its neighbours within the same category. */
 export async function findPage(slug: string) {
     const categories = await getResourceCategories()
-    const flat = categories.flatMap((category) => category.pages.map((page) => ({ ...page, category })))
+    const flat = categories.flatMap((category) =>
+        category.pages.map((page) => ({ ...page, category })),
+    )
     const index = flat.findIndex((page) => page.slug === slug)
     if (index === -1) throw new Error(`Unknown resources page: ${slug}`)
     const page = flat[index]
