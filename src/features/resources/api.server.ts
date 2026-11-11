@@ -21,6 +21,8 @@ export type CmsGroup = {
     tag: string
     blurb: string
     accent: Accent
+    /** Position on the index page and in the sidebar, lowest first. */
+    order: number
 }
 
 export type CmsFile = {
@@ -146,6 +148,7 @@ async function load(): Promise<CmsResources> {
             tag: text(groupSettings, 'tag'),
             blurb: text(groupSettings, 'blurb'),
             accent: ACCENTS.includes(accent) ? accent : 'blue',
+            order: groups.length + 1,
         })
 
         const entries = await Promise.all(
@@ -196,7 +199,7 @@ async function load(): Promise<CmsResources> {
 
 let loaded: Promise<CmsResources> | undefined
 
-/** Everything published, read once per process. */
+/** Everything published, read once per build. */
 export function getResources(): Promise<CmsResources> {
     loaded ??= (async () => {
         if (!API_URL || !API_KEY) {

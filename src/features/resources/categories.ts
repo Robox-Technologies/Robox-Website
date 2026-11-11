@@ -1,5 +1,4 @@
 import { getCollection } from 'astro:content'
-import { getResources } from './api.server'
 
 export const RESOURCES_ROOT = '/resources'
 
@@ -59,10 +58,11 @@ const LIBRARY_REFERENCE_PAGES: ResourcePage[] = []
 
 /** CMS groups in CMS order, then the Library Reference. */
 export async function getResourceCategories(): Promise<ResourceCategory[]> {
-    const [{ groups }, items] = await Promise.all([
-        getResources(),
+    const [groupEntries, items] = await Promise.all([
+        getCollection('resourceGroups'),
         getCollection('resources'),
     ])
+    const groups = groupEntries.map((entry) => entry.data).sort((a, b) => a.order - b.order)
     const articles = items.sort((a, b) => a.data.order - b.data.order)
     const cmsCategories = groups.map((group) => ({
         id: group.slug,

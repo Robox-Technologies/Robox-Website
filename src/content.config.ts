@@ -6,6 +6,27 @@ import { getResources } from '@/features/resources/api.server'
 // body is rendered as if it lived here; the folder doesn't need to exist.
 const ARTICLES_DIR = './src/features/resources/articles/'
 
+
+const resourceGroups = defineCollection({
+    loader: {
+        name: 'robox-resource-groups',
+        load: async ({ store }) => {
+            const { groups } = await getResources()
+
+            store.clear()
+            for (const group of groups) store.set({ id: group.slug, data: { ...group } })
+        },
+    },
+    schema: z.object({
+        slug: z.string(),
+        title: z.string(),
+        tag: z.string(),
+        blurb: z.string(),
+        accent: z.enum(['red', 'yellow', 'green', 'blue']),
+        order: z.number(),
+    }),
+})
+
 // Entry IDs are `<group>/<slug>`, the same as the URL under /resources.
 const resources = defineCollection({
     loader: {
@@ -48,4 +69,4 @@ const resources = defineCollection({
     }),
 })
 
-export const collections = { resources }
+export const collections = { resourceGroups, resources }
