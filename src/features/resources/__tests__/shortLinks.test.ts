@@ -129,7 +129,7 @@ describe('parseShortLinks', () => {
         ])
     })
 
-    it('sends a file link to its source asset', () => {
+    it('sends a file link to our copy of its source asset', () => {
         const { links } = parse(
             link({ slug: 'box-lid', destination: 'file', file: 'ast_1' }, [
                 {
@@ -148,7 +148,14 @@ describe('parseShortLinks', () => {
                 },
             ]),
         )
-        expect(links[0].destination).toBe('https://cdn.example.com/manual.pdf')
+        expect(links[0]).toEqual({
+            slug: 'box-lid',
+            destination: '/files/box-lid/box-lid.pdf',
+            file: {
+                name: 'box-lid.pdf',
+                url: 'https://cdn.example.com/manual.pdf',
+            },
+        })
     })
 
     it('reports a file link with no file', () => {

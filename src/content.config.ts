@@ -87,6 +87,7 @@ const shortLinks = defineCollection({
     schema: z.object({
         slug: z.string(),
         destination: z.string(),
+        file: z.object({ name: z.string(), url: z.string() }).optional(),
     }),
 })
 

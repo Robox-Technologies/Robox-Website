@@ -1,5 +1,5 @@
 import type { Accent } from './categories'
-import { fileHref } from './fileHref'
+import { fileHref, shortLinkFileHref, type SourceFile } from './fileHref'
 
 /**
  * Build-time read of the published resources, straight from Andesine's content API.
@@ -51,8 +51,10 @@ export type CmsItem = {
 /** `/api/redirect/<slug>`, printed on packaging, so a slug must never stop resolving. */
 export type CmsShortLink = {
     slug: string
-    /** A resource page path, a download URL, or an external https URL. */
+    /** A resource page path, one of our file copies, or an external https URL. */
     destination: string
+    /** File links: the Andesine file the build copies to `destination`. */
+    file?: SourceFile
 }
 
 export type CmsResources = {
@@ -306,11 +308,11 @@ export function parseShortLinks(
             continue
         }
         seen.add(slug)
-        const resolved = resolveDestination(entry, items, itemsByEntryID)
+        const resolved = resolveDestination(slug, entry, items, itemsByEntryID)
         if ('problem' in resolved) {
             problems.push(`${label}: "${slug}" ${resolved.problem}.`)
         } else {
-            links.push({ slug, destination: resolved.url })
+            links.push({ slug, destination: resolved.url, file: resolved.file })
         }
     }
     return { links, problems }
@@ -320,16 +322,22 @@ const isHttpsURL = (value: string) =>
     URL.canParse(value) && new URL(value).protocol === 'https:'
 
 function resolveDestination(
+    slug: string,
     entry: Entry,
     items: CmsItem[],
     itemsByEntryID: Map<string, CmsItem>,
-): { url: string } | { problem: string } {
+): { url: string; file?: SourceFile } | { problem: string } {
     const destination = text(entry, 'destination')
     if (destination === 'file') {
-        const url = sourceAsset(entry, text(entry, 'file'))?.url
-        return url && /^https?:\/\//.test(url)
-            ? { url }
-            : { problem: 'has no uploaded file to send people to' }
+        const asset = sourceAsset(entry, text(entry, 'file'))
+        if (!asset || !/^https?:\/\//.test(asset.url)) {
+            return { problem: 'has no uploaded file to send people to' }
+        }
+        const file = {
+            name: asset.filename || `${slug}.${asset.format}`,
+            url: asset.url,
+        }
+        return { url: shortLinkFileHref(slug, file), file }
     }
     if (destination === 'url') {
         const url = text(entry, 'url')
