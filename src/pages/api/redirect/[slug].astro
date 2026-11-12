@@ -1,0 +1,27 @@
+---
+export const prerender = false
+
+import { getEntry } from 'astro:content'
+import NotFound from '@/components/NotFound.astro'
+import { SHORT_LINK_SLUG } from '@/features/resources/api.server'
+
+/**
+ * Short links printed on packaging. Resolved from the build's Andesine snapshot, so they keep
+ * working when the CMS is down. A page rather than an endpoint so a mistyped slug gets the 404.
+ */
+
+const { slug } = Astro.params
+const link = slug && SHORT_LINK_SLUG.test(slug) ? await getEntry('shortLinks', slug) : undefined
+
+if (link) {
+    // 302 and no-store: the destination is expected to change. Astro.redirect drops headers.
+    return new Response(null, {
+        status: 302,
+        headers: { Location: link.data.destination, 'Cache-Control': 'no-store' },
+    })
+}
+
+Astro.response.status = 404
+---
+
+<NotFound />

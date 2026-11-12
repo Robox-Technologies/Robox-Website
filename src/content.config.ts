@@ -6,7 +6,6 @@ import { getResources } from '@/features/resources/api.server'
 // body is rendered as if it lived here; the folder doesn't need to exist.
 const ARTICLES_DIR = './src/features/resources/articles/'
 
-
 const resourceGroups = defineCollection({
     loader: {
         name: 'robox-resource-groups',
@@ -14,7 +13,8 @@ const resourceGroups = defineCollection({
             const { groups } = await getResources()
 
             store.clear()
-            for (const group of groups) store.set({ id: group.slug, data: { ...group } })
+            for (const group of groups)
+                store.set({ id: group.slug, data: { ...group } })
         },
     },
     schema: z.object({
@@ -43,7 +43,10 @@ const resources = defineCollection({
                     digest: item.updatedAt,
                     rendered: item.body
                         ? await renderMarkdown(item.body, {
-                              fileURL: new URL(`${ARTICLES_DIR}${id}.md`, `file://${process.cwd()}/`),
+                              fileURL: new URL(
+                                  `${ARTICLES_DIR}${id}.md`,
+                                  `file://${process.cwd()}/`,
+                              ),
                           })
                         : undefined,
                 })
@@ -69,4 +72,22 @@ const resources = defineCollection({
     }),
 })
 
-export const collections = { resourceGroups, resources }
+// Entry IDs are the short link's slug.
+const shortLinks = defineCollection({
+    loader: {
+        name: 'robox-short-links',
+        load: async ({ store }) => {
+            const { shortLinks } = await getResources()
+
+            store.clear()
+            for (const link of shortLinks)
+                store.set({ id: link.slug, data: { ...link } })
+        },
+    },
+    schema: z.object({
+        slug: z.string(),
+        destination: z.string(),
+    }),
+})
+
+export const collections = { resourceGroups, resources, shortLinks }

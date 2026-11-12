@@ -7,6 +7,8 @@ import type { Accent } from './categories'
  *   matching entry in /resource-groups.
  * - Articles come back as MDX: the Body fragment is plain Markdown apart from <Callout>, which is
  *   turned into the `> [!TIP]` form the remark plugin styles.
+ * - Short links are the entries under /short-links: a Slug, and a Destination that says which of
+ *   File, Resource or URL it sends people to.
  *
  * Unset credentials load nothing. A failed read throws in a production build, so a deploy never
  * ships an empty Resources section; in dev it warns and loads nothing.
@@ -45,7 +47,18 @@ export type CmsItem = {
     file?: CmsFile
 }
 
-export type CmsResources = { groups: CmsGroup[]; items: CmsItem[] }
+/** `/api/redirect/<slug>`, printed on packaging, so a slug must never stop resolving. */
+export type CmsShortLink = {
+    slug: string
+    /** A resource page path, a download URL, or an external https URL. */
+    destination: string
+}
+
+export type CmsResources = {
+    groups: CmsGroup[]
+    items: CmsItem[]
+    shortLinks: CmsShortLink[]
+}
 
 type Property = { value: unknown }
 type Asset = {
@@ -63,7 +76,7 @@ type TreeCollection = {
     entries: TreeEntry[]
     collections: TreeCollection[]
 }
-type Entry = {
+export type Entry = {
     id: string
     name: string
     slugPath: string
@@ -73,8 +86,21 @@ type Entry = {
     mdx?: string
 }
 
-const EMPTY: CmsResources = { groups: [], items: [] }
+const EMPTY: CmsResources = { groups: [], items: [], shortLinks: [] }
 const ACCENTS: Accent[] = ['red', 'yellow', 'green', 'blue']
+export const SHORT_LINK_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+class ApiError extends Error {
+    constructor(
+        path: string,
+        readonly status: number,
+    ) {
+        super(`${path} responded ${status}`)
+    }
+}
+
+/** Content an editor has to fix, as opposed to Andesine being unreachable. */
+class ContentError extends Error {}
 
 async function get<T>(
     path: string,
@@ -84,7 +110,7 @@ async function get<T>(
     const response = await fetch(url, {
         headers: { Authorization: `Bearer ${API_KEY}` },
     })
-    if (!response.ok) throw new Error(`${path} responded ${response.status}`)
+    if (!response.ok) throw new ApiError(path, response.status)
     return (await response.json()) as T
 }
 
@@ -95,6 +121,14 @@ function text(entry: Entry | undefined, key: string): string {
     const value = entry?.properties[key]?.value
     if (Array.isArray(value)) return String(value[0] ?? '').trim()
     return value === undefined || value === null ? '' : String(value).trim()
+}
+
+function sourceAsset(entry: Entry, ref: string): Asset | undefined {
+    const assetID = ref.replace(/^asset:/, '')
+    return entry.assets.find(
+        (candidate) =>
+            candidate.assetID === assetID && candidate.variant === 'source',
+    )
 }
 
 /** The Body fragment of an entry's MDX, dedented, with <Callout> turned into `> [!TYPE] Title`. */
@@ -138,6 +172,8 @@ async function load(): Promise<CmsResources> {
 
     const groups: CmsGroup[] = []
     const items: CmsItem[] = []
+    // Short links point at resources by entry ID, so renaming one doesn't break printed links.
+    const itemsByEntryID = new Map<string, CmsItem>()
     for (const collection of snapshot.collection.collections) {
         const slug = lastSegment(collection.slugPath)
         const groupSettings = settingsBySlug.get(slug)
@@ -170,12 +206,7 @@ async function load(): Promise<CmsResources> {
                 updatedAt: entry.version.createdAt,
             }
             if (text(entry, 'kind') === 'file') {
-                const assetID = text(entry, 'file').replace(/^asset:/, '')
-                const asset = entry.assets.find(
-                    (candidate) =>
-                        candidate.assetID === assetID &&
-                        candidate.variant === 'source',
-                )
+                const asset = sourceAsset(entry, text(entry, 'file'))
                 if (!asset) {
                     console.warn(
                         `[resources] ${slug}/${item.slug}: file item has no uploaded file, skipped.`,
@@ -192,9 +223,134 @@ async function load(): Promise<CmsResources> {
                 item.body = bodyMarkdown(entry.mdx ?? '')
             }
             items.push(item)
+            itemsByEntryID.set(entry.id, item)
         })
     }
-    return { groups, items }
+    const shortLinks = await loadShortLinks(at, items, itemsByEntryID)
+    return { groups, items, shortLinks }
+}
+
+/** Short links are checked again here: the CMS only checks at publish, and the link is printed. */
+async function loadShortLinks(
+    at: { snapshotID: string },
+    items: CmsItem[],
+    itemsByEntryID: Map<string, CmsItem>,
+): Promise<CmsShortLink[]> {
+    let page: { data: Entry[]; pagination?: { hasMore: boolean } }
+    try {
+        page = await get('/content/entries', {
+            ...at,
+            collectionSlugPath: '/short-links',
+            includeContent: 'true',
+            limit: '100',
+        })
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+            console.warn(
+                '[resources] Andesine has no /short-links collection, so there are no short links.',
+            )
+            return []
+        }
+        throw error
+    }
+    // 100 is the API's page limit. Dropping a printed link silently would be worse than failing.
+    if (page.pagination?.hasMore) {
+        throw new Error(
+            'More than 100 short links: page through /content/entries.',
+        )
+    }
+
+    const { links, problems } = parseShortLinks(
+        page.data,
+        items,
+        itemsByEntryID,
+    )
+    if (problems.length > 0) {
+        const message = `Short links:\n  ${problems.join('\n  ')}`
+        if (STRICT) throw new ContentError(message)
+        console.warn(`[resources] ${message}\nThose links are skipped.`)
+    }
+    return links
+}
+
+/**
+ * Each entry's `slug` property is the public slug (never its slugPath, which moves on rename),
+ * and `destination` says which of its `file`, `resource` or `url` fields to send people to.
+ */
+export function parseShortLinks(
+    entries: Entry[],
+    items: CmsItem[],
+    itemsByEntryID: Map<string, CmsItem>,
+): { links: CmsShortLink[]; problems: string[] } {
+    const links: CmsShortLink[] = []
+    const problems: string[] = []
+    const seen = new Set<string>()
+    for (const entry of entries) {
+        const slug = text(entry, 'slug')
+        const label = `"${entry.name}"`
+        if (!slug) {
+            problems.push(`${label} has no slug.`)
+            continue
+        }
+        if (!SHORT_LINK_SLUG.test(slug) || slug.length > 64) {
+            problems.push(
+                `${label}: "${slug}" is not a valid slug (lowercase letters, digits and single dashes, at most 64 characters).`,
+            )
+            continue
+        }
+        if (seen.has(slug)) {
+            problems.push(
+                `${label}: "${slug}" is used by more than one short link.`,
+            )
+            continue
+        }
+        seen.add(slug)
+        const resolved = resolveDestination(entry, items, itemsByEntryID)
+        if ('problem' in resolved) {
+            problems.push(`${label}: "${slug}" ${resolved.problem}.`)
+        } else {
+            links.push({ slug, destination: resolved.url })
+        }
+    }
+    return { links, problems }
+}
+
+const isHttpsURL = (value: string) =>
+    URL.canParse(value) && new URL(value).protocol === 'https:'
+
+function resolveDestination(
+    entry: Entry,
+    items: CmsItem[],
+    itemsByEntryID: Map<string, CmsItem>,
+): { url: string } | { problem: string } {
+    const destination = text(entry, 'destination')
+    if (destination === 'file') {
+        const url = sourceAsset(entry, text(entry, 'file'))?.url
+        return url && /^https?:\/\//.test(url)
+            ? { url }
+            : { problem: 'has no uploaded file to send people to' }
+    }
+    if (destination === 'url') {
+        const url = text(entry, 'url')
+        if (!url) return { problem: 'has no URL to send people to' }
+        return isHttpsURL(url)
+            ? { url }
+            : { problem: `sends people to "${url}", which isn't an https URL` }
+    }
+    if (destination !== 'resource') {
+        return { problem: 'has no destination (File, Resource or URL)' }
+    }
+
+    // `entry:<id>`, picked in the CMS; older links name `<group>/<slug>`.
+    const reference = text(entry, 'resource')
+    const path = reference.replace(/^\/?(resources\/)?/, '').replace(/\/$/, '')
+    const item = reference.startsWith('entry:')
+        ? itemsByEntryID.get(reference.slice('entry:'.length))
+        : items.find(
+              (candidate) => `${candidate.group}/${candidate.slug}` === path,
+          )
+    if (!item) return { problem: 'has no published resource to send people to' }
+    return { url: item.file?.url ?? `/resources/${item.group}/${item.slug}` }
 }
 
 let loaded: Promise<CmsResources> | undefined
@@ -211,6 +367,7 @@ export function getResources(): Promise<CmsResources> {
         try {
             return await load()
         } catch (error) {
+            if (error instanceof ContentError) throw error
             const message = `Could not read Andesine at ${API_URL}: ${error instanceof Error ? error.message : error}`
             if (STRICT)
                 throw new Error(`[resources] ${message}`, { cause: error })
