@@ -1,4 +1,5 @@
 import { getCollection } from 'astro:content'
+import { fileHref } from './fileHref'
 
 export const RESOURCES_ROOT = '/resources'
 
@@ -31,6 +32,8 @@ export type ResourcePage = {
     /** `<category>/<name>`, as used in the URL. */
     slug: string
     blurb: string
+    /** Where links go: the file itself for downloads, otherwise the article page. */
+    url: string
 }
 
 type CategoryInfo = {
@@ -62,7 +65,9 @@ export async function getResourceCategories(): Promise<ResourceCategory[]> {
         getCollection('resourceGroups'),
         getCollection('resources'),
     ])
-    const groups = groupEntries.map((entry) => entry.data).sort((a, b) => a.order - b.order)
+    const groups = groupEntries
+        .map((entry) => entry.data)
+        .sort((a, b) => a.order - b.order)
     const articles = items.sort((a, b) => a.data.order - b.data.order)
     const cmsCategories = groups.map((group) => ({
         id: group.slug,
@@ -76,6 +81,13 @@ export async function getResourceCategories(): Promise<ResourceCategory[]> {
                 title: article.data.title,
                 slug: article.id,
                 blurb: article.data.description,
+                url: article.data.file
+                    ? fileHref(
+                          article.data.group,
+                          article.data.slug,
+                          article.data.file,
+                      )
+                    : href(article.id),
             })),
     }))
     return [

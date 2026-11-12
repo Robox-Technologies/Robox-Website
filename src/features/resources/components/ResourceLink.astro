@@ -1,5 +1,5 @@
 ---
-import { ACCENT_BG, href, type Accent, type ResourcePage } from '../categories'
+import { ACCENT_BG, type Accent, type ResourcePage } from '../categories'
 
 interface Props {
     page: ResourcePage
@@ -11,7 +11,7 @@ const { page, accent } = Astro.props
 
 <span class="flex items-center gap-3">
     <span class:list={['h-2 w-2 shrink-0 rounded-full', ACCENT_BG[accent]]} aria-hidden="true"></span>
-    <a href={href(page.slug)} class="resource-link py-0.5 text-lg font-semibold">
+    <a href={page.url} class="resource-link py-0.5 text-lg font-semibold">
         {page.title}
         <span class="resource-arrow" aria-hidden="true">→</span>
     </a>

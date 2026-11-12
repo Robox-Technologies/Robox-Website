@@ -1,4 +1,5 @@
 import type { Accent } from './categories'
+import { fileHref } from './fileHref'
 
 /**
  * Build-time read of the published resources, straight from Andesine's content API.
@@ -43,7 +44,7 @@ export type CmsItem = {
     updatedAt: string
     /** Articles: Ro/Box Markdown. */
     body?: string
-    /** File items: the download. */
+    /** File items: `url` is Andesine's, which forces a download; link with `fileHref` instead. */
     file?: CmsFile
 }
 
@@ -350,7 +351,11 @@ function resolveDestination(
               (candidate) => `${candidate.group}/${candidate.slug}` === path,
           )
     if (!item) return { problem: 'has no published resource to send people to' }
-    return { url: item.file?.url ?? `/resources/${item.group}/${item.slug}` }
+    return {
+        url: item.file
+            ? fileHref(item.group, item.slug, item.file)
+            : `/resources/${item.group}/${item.slug}`,
+    }
 }
 
 let loaded: Promise<CmsResources> | undefined

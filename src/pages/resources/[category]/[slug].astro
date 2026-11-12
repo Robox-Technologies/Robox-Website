@@ -2,7 +2,7 @@
 import type { GetStaticPaths } from 'astro'
 import { getCollection, render } from 'astro:content'
 import ResourceLayout from '@/features/resources/components/ResourceLayout.astro'
-import FileDownload from '@/features/resources/components/FileDownload.astro'
+import { fileHref } from '@/features/resources/fileHref'
 
 export const getStaticPaths = (async () => {
     const articles = await getCollection('resources')
@@ -13,10 +13,13 @@ export const getStaticPaths = (async () => {
 }) satisfies GetStaticPaths
 
 const { article } = Astro.props
-const { file } = article.data
+const { group, slug, file } = article.data
+// Lists link straight to files; this keeps any old link to a file's page working.
+if (file) return Astro.redirect(fileHref(group, slug, file))
+
 const { Content } = await render(article)
 ---
 
 <ResourceLayout slug={article.id}>
-    {file ? <FileDownload file={file} /> : <Content />}
+    <Content />
 </ResourceLayout>

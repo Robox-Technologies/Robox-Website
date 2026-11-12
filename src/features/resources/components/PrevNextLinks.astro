@@ -1,5 +1,5 @@
 ---
-import { href, type ResourcePage } from '../categories'
+import type { ResourcePage } from '../categories'
 
 interface Props {
     prev?: ResourcePage
@@ -13,7 +13,7 @@ const { prev, next } = Astro.props
     (prev || next) && (
         <div class="mt-16 grid max-w-195 gap-6 sm:grid-cols-2">
             {prev ? (
-                <a href={href(prev.slug)} class="card-interactive box-shadow flex flex-col rounded-2xl bg-white p-5">
+                <a href={prev.url} class="card-interactive box-shadow flex flex-col rounded-2xl bg-white p-5">
                     <span class="text-sm font-bold text-[#5c6b70]">← Previous</span>
                     <span class="text-xl font-extrabold">{prev.title}</span>
                 </a>
@@ -21,7 +21,7 @@ const { prev, next } = Astro.props
                 <span />
             )}
             {next && (
-                <a href={href(next.slug)} class="card-interactive box-shadow flex flex-col items-end rounded-2xl bg-white p-5 text-right">
+                <a href={next.url} class="card-interactive box-shadow flex flex-col items-end rounded-2xl bg-white p-5 text-right">
                     <span class="text-sm font-bold text-[#5c6b70]">Next →</span>
                     <span class="text-xl font-extrabold">{next.title}</span>
                 </a>

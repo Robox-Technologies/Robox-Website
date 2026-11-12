@@ -35,7 +35,11 @@ export const roboxCodeTheme = {
             settings: { foreground: '#1a6fa3', fontStyle: 'bold' },
         },
         {
-            scope: ['entity.name.function', 'support.function', 'meta.function-call.generic'],
+            scope: [
+                'entity.name.function',
+                'support.function',
+                'meta.function-call.generic',
+            ],
             settings: { foreground: '#b8323a' },
         },
         {

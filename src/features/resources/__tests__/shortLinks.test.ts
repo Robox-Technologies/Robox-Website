@@ -92,7 +92,7 @@ describe('parseShortLinks', () => {
         expect(links[0].destination).toBe('/resources/python-guides/intro')
     })
 
-    it('sends a resource link to a file item straight to its file', () => {
+    it('sends a resource link to a file item to our inline copy of it', () => {
         const { links } = parse(
             link({
                 slug: 'box-lid',
@@ -101,7 +101,7 @@ describe('parseShortLinks', () => {
             }),
         )
         expect(links[0].destination).toBe(
-            'https://cdn.example.com/worksheet.pdf',
+            '/resources/lesson-plans/worksheet/worksheet.pdf',
         )
     })
 

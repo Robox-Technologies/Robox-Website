@@ -1,5 +1,5 @@
 ---
-import { ACCENT_BG, ACCENT_BORDER, href, type ResourceCategory } from '../categories'
+import { ACCENT_BG, ACCENT_BORDER, type ResourceCategory } from '../categories'
 
 interface Props {
     categories: ResourceCategory[]
@@ -35,7 +35,7 @@ const visible = categories.filter((category) => category.pages.length > 0)
                             return (
                                 <li>
                                     <a
-                                        href={href(page.slug)}
+                                        href={page.url}
                                         aria-current={active ? 'page' : undefined}
                                         class:list={[
                                             '-ml-0.75 block border-l-[3px] py-1.5 pl-4 transition-colors',
