@@ -1,0 +1,14 @@
+---
+import StandardLayout from '@/layouts/StandardLayout.astro'
+import CommunityHero from '@/features/community/components/CommunityHero.astro'
+import CommunityGrid from '@/features/community/components/CommunityGrid.astro'
+import { PLACEHOLDER_POSTS } from '@/features/community/api/placeholderPosts'
+---
+
+<StandardLayout title="Community" description="Projects and stories from schools and makers building with Ro/Box.">
+    <CommunityHero title="Want to join the Ro/Box Community?" />
+
+    <div class="w-full px-6 py-12 md:px-8">
+        <CommunityGrid posts={PLACEHOLDER_POSTS} />
+    </div>
+</StandardLayout>

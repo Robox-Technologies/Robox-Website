@@ -1,0 +1,29 @@
+---
+import Card from '@/components/card'
+import type { CommunityPost } from '../types/communityPost'
+import PostCta from './PostCta.astro'
+import PostMeta from './PostMeta.astro'
+import PostThumbnail from './PostThumbnail.astro'
+
+interface Props {
+    post: CommunityPost
+}
+
+const { post } = Astro.props
+---
+
+<Card className="box-shadow w-full max-w-none rounded-xl bg-white" contentClass="pb-3">
+    <Fragment slot="image">
+        <PostThumbnail src={post.thumbnail} alt={post.thumbnailAlt} class="aspect-[3/2] w-full object-cover" />
+    </Fragment>
+    <Fragment slot="title">
+        <h3 class="text-lg leading-[130%] font-extrabold">{post.title}</h3>
+    </Fragment>
+    <Fragment slot="description">
+        <div class="flex flex-col gap-4">
+            {post.description && <p class="line-clamp-6 text-sm leading-[150%]">{post.description}</p>}
+            <PostCta post={post} />
+        </div>
+    </Fragment>
+    <PostMeta author={post.author} organisation={post.organisation} postedAt={post.postedAt} class="border-t-2 border-tone2 px-4 pt-3" />
+</Card>

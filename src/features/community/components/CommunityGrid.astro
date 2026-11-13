@@ -1,0 +1,21 @@
+---
+import type { CommunityPost } from '../types/communityPost'
+import CommunityCard from './CommunityCard.astro'
+
+interface Props {
+    posts: CommunityPost[]
+}
+
+const { posts } = Astro.props
+---
+
+{/* CSS columns for the masonry look: posts flow top-to-bottom, then across. */}
+<ul class="columns-1 gap-6 sm:columns-2 lg:columns-3 xl:columns-4 2xl:columns-5">
+    {
+        posts.map((post) => (
+            <li class="mb-8 inline-block w-full pr-1.5">
+                <CommunityCard post={post} />
+            </li>
+        ))
+    }
+</ul>
