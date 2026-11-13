@@ -14,7 +14,7 @@ const { post } = Astro.props
 
 <Card className="box-shadow w-full max-w-none rounded-xl bg-white" contentClass="pb-3">
     <Fragment slot="image">
-        <PostThumbnail src={post.thumbnail} alt={post.thumbnailAlt} class="aspect-[3/2] w-full object-cover" />
+        {post.thumbnail && <PostThumbnail thumbnail={post.thumbnail} class="aspect-[3/2] w-full object-cover" />}
     </Fragment>
     <Fragment slot="title">
         <h3 class="text-lg leading-[130%] font-extrabold">{post.title}</h3>

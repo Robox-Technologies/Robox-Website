@@ -6,11 +6,13 @@ import { CALLOUT_LABELS, type CalloutKind } from '../../../src/features/resource
 /** A generated HTML element: any mdast node with `data.hName` becomes that element. */
 type DocsElement = Parent & { type: 'docsElement' }
 
-/** Where resource articles live. Only files under here get this treatment. */
+/** Where CMS articles (resources, community posts) live. Only files under these get this treatment. */
 export const RESOURCE_ARTICLES_DIR = 'src/features/resources/articles/'
+export const COMMUNITY_ARTICLES_DIR = 'src/features/community/articles/'
 
-export function isResourceArticle(file: VFile): boolean {
-    return file.path?.replaceAll('\\', '/').includes(`/${RESOURCE_ARTICLES_DIR}`) ?? false
+export function isCmsArticle(file: VFile): boolean {
+    const path = file.path?.replaceAll('\\', '/') ?? ''
+    return [RESOURCE_ARTICLES_DIR, COMMUNITY_ARTICLES_DIR].some((dir) => path.includes(`/${dir}`))
 }
 
 /**
@@ -23,7 +25,7 @@ export function isResourceArticle(file: VFile): boolean {
  * Styled by src/features/resources/styles/codeAndCallouts.css.
  */
 const plugin: Plugin<[], Root> = () => (tree, file) => {
-    if (!isResourceArticle(file)) return
+    if (!isCmsArticle(file)) return
     transform(tree)
 }
 

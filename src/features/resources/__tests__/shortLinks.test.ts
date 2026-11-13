@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import {
-    parseShortLinks,
-    type CmsItem,
-    type Entry,
-} from '@/features/resources/api.server'
+import { parseShortLinks, type CmsItem } from '@/features/resources/api.server'
+import type { Entry } from '@/utils/server/andesine.server'
 
 const article: CmsItem = {
     group: 'python-guides',

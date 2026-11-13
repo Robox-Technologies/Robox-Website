@@ -1,7 +1,7 @@
 import type { APIRoute, GetStaticPaths } from 'astro'
 import { getCollection } from 'astro:content'
-import { copyFile } from '@/features/resources/copyFile.server'
-import { isSelfHosted } from '@/features/resources/fileHref'
+import { copyFile } from '@/utils/server/andesine.server'
+import { isSelfHosted } from '@/utils/selfHostedFile'
 
 // Andesine sends every asset as an attachment, which forces a download. Copying files into the
 // build lets the host serve them by extension, so the browser's viewer opens them.

@@ -3,6 +3,8 @@ import StandardLayout from '@/layouts/StandardLayout.astro'
 import { COMMUNITY_ROOT, type CommunityArticlePost } from '../types/communityPost'
 import PostMeta from './PostMeta.astro'
 import PostThumbnail from './PostThumbnail.astro'
+import '@/features/resources/styles/codeAndCallouts.css'
+import '@/styles/cmsProse.css'
 
 interface Props {
     post: CommunityArticlePost
@@ -13,7 +15,7 @@ const { post } = Astro.props
 
 <StandardLayout title={`${post.title} · Community`} description={post.description}>
     <section class="bg-red">
-        <div class="mx-auto flex max-w-7xl flex-col gap-3 px-8 py-12 md:px-16">
+        <div class="mx-auto flex max-w-195 flex-col gap-3 px-8 py-12">
             <p class="text-xl font-bold">
                 <a href={COMMUNITY_ROOT} class="text-white underline-offset-4 hover:underline">Community</a>
             </p>
@@ -23,36 +25,14 @@ const { post } = Astro.props
 
     <article class="mx-auto flex w-full max-w-195 flex-col gap-8 px-8 py-12">
         <PostMeta author={post.author} organisation={post.organisation} postedAt={post.postedAt} class="text-base" />
-        <PostThumbnail src={post.thumbnail} alt={post.thumbnailAlt} widths={[640, 960, 1280]} sizes="(min-width: 780px) 780px, 100vw" class="box-shadow w-full rounded-3xl" />
+        {post.thumbnail && <PostThumbnail thumbnail={post.thumbnail} loading="eager" class="box-shadow w-full rounded-3xl" />}
         {post.description && <p class="text-xl leading-[150%]">{post.description}</p>}
-        <div class="community-prose">
+        <div class="cms-prose">
             <slot />
         </div>
     </article>
 </StandardLayout>
 
-<style>
-    @layer base {
-        .community-prose :global(h2) {
-            margin: 40px 0 16px;
-            font-size: 30px;
-            font-weight: 800;
-        }
-        .community-prose :global(p),
-        .community-prose :global(li) {
-            font-size: 18px;
-            line-height: 160%;
-        }
-        .community-prose :global(p) {
-            margin: 12px 0;
-        }
-        .community-prose :global(img) {
-            margin: 24px 0;
-            border-radius: 20px;
-        }
-        .community-prose :global(a) {
-            text-decoration: underline;
-            color: #1a6fa3;
-        }
-    }
-</style>
+<script>
+    import '@/features/resources/copyCode'
+</script>

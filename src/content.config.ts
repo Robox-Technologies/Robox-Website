@@ -1,10 +1,18 @@
 import { defineCollection } from 'astro:content'
 import { z } from 'astro/zod'
 import { getResources } from '@/features/resources/api.server'
+import { getCommunityPosts } from '@/features/community/api/cmsCommunity.server'
 
-// The remark plugins recognise resource articles by path. CMS content has no file, so each
-// body is rendered as if it lived here; the folder doesn't need to exist.
+// The remark plugins recognise CMS articles by path. CMS content has no file, so each body is
+// rendered as if it lived in one of these; the folders don't need to exist.
 const ARTICLES_DIR = './src/features/resources/articles/'
+const COMMUNITY_ARTICLES_DIR = './src/features/community/articles/'
+
+const cmsFile = z.object({
+    url: z.string(),
+    name: z.string(),
+    type: z.string(),
+})
 
 const resourceGroups = defineCollection({
     loader: {
@@ -91,4 +99,50 @@ const shortLinks = defineCollection({
     }),
 })
 
-export const collections = { resourceGroups, resources, shortLinks }
+// Entry IDs are the post's slug, the same as its URL under /community.
+const community = defineCollection({
+    loader: {
+        name: 'robox-community',
+        load: async ({ store, renderMarkdown }) => {
+            const posts = await getCommunityPosts()
+
+            store.clear()
+            for (const post of posts) {
+                store.set({
+                    id: post.slug,
+                    data: { ...post },
+                    digest: post.updatedAt,
+                    rendered: post.body
+                        ? await renderMarkdown(post.body, {
+                              fileURL: new URL(
+                                  `${COMMUNITY_ARTICLES_DIR}${post.slug}.md`,
+                                  `file://${process.cwd()}/`,
+                              ),
+                          })
+                        : undefined,
+                })
+            }
+        },
+    },
+    schema: z.object({
+        slug: z.string(),
+        kind: z.enum(['article', 'file', 'url']),
+        title: z.string(),
+        description: z.string(),
+        author: z.string(),
+        organisation: z.string(),
+        order: z.number(),
+        updatedAt: z.string(),
+        thumbnail: cmsFile
+            .extend({
+                width: z.number().optional(),
+                height: z.number().optional(),
+            })
+            .optional(),
+        body: z.string().optional(),
+        file: cmsFile.optional(),
+        url: z.string().optional(),
+    }),
+})
+
+export const collections = { resourceGroups, resources, shortLinks, community }

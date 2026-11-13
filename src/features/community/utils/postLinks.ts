@@ -5,7 +5,7 @@ export function postHref(post: CommunityPost) {
         case 'article':
             return `${COMMUNITY_ROOT}/${post.slug}`
         case 'file':
-            return post.file.url
+            return post.fileHref
         case 'url':
             return post.url
     }

@@ -1,22 +1,14 @@
 ---
-import { Image } from 'astro:assets'
 import type { Thumbnail } from '../types/communityPost'
 
 interface Props {
-    src: Thumbnail
+    thumbnail: Thumbnail
     alt?: string
     class?: string
-    widths?: number[]
-    sizes?: string
+    loading?: 'lazy' | 'eager'
 }
 
-const { src, alt = '', class: className, widths = [320, 480, 640], sizes = '(min-width: 1280px) 20vw, (min-width: 640px) 50vw, 100vw' } = Astro.props
+const { thumbnail, alt = '', class: className, loading = 'lazy' } = Astro.props
 ---
 
-{
-    typeof src === 'string' ? (
-        <img src={src} alt={alt} loading="lazy" decoding="async" class={className} />
-    ) : (
-        <Image src={src} alt={alt} widths={widths} sizes={sizes} class={className} />
-    )
-}
+<img src={thumbnail.src} width={thumbnail.width} height={thumbnail.height} alt={alt} loading={loading} decoding="async" class={className} />

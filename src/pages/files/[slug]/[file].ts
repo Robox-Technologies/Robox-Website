@@ -1,7 +1,7 @@
 import type { APIRoute, GetStaticPaths } from 'astro'
 import { getCollection } from 'astro:content'
-import { copyFile } from '@/features/resources/copyFile.server'
-import { isSelfHosted } from '@/features/resources/fileHref'
+import { copyFile } from '@/utils/server/andesine.server'
+import { isSelfHosted } from '@/utils/selfHostedFile'
 
 // Files that short links point at directly, copied into the build like resource files.
 export const getStaticPaths = (async () => {

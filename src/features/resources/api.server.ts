@@ -1,5 +1,21 @@
+import {
+    ANDESINE_URL,
+    ApiError,
+    ContentError,
+    STRICT,
+    assetFor,
+    bodyMarkdown,
+    get,
+    getEntry,
+    getTree,
+    isAndesineConfigured,
+    lastSegment,
+    text,
+    type Entry,
+} from '@/utils/server/andesine.server'
+import type { SourceFile } from '@/utils/selfHostedFile'
 import type { Accent } from './categories'
-import { fileHref, shortLinkFileHref, type SourceFile } from './fileHref'
+import { fileHref, shortLinkFileHref } from './fileHref'
 
 /**
  * Build-time read of the published resources, straight from Andesine's content API.
@@ -14,10 +30,6 @@ import { fileHref, shortLinkFileHref, type SourceFile } from './fileHref'
  * Unset credentials load nothing. A failed read throws in a production build, so a deploy never
  * ships an empty Resources section; in dev it warns and loads nothing.
  */
-const API_URL = process.env.ANDESINE_API_URL?.replace(/\/$/, '')
-const API_KEY = process.env.ANDESINE_READ_KEY
-const STRICT = process.env.NODE_ENV === 'production'
-
 export type CmsGroup = {
     slug: string
     title: string
@@ -63,103 +75,12 @@ export type CmsResources = {
     shortLinks: CmsShortLink[]
 }
 
-type Property = { value: unknown }
-type Asset = {
-    assetID: string
-    variant: string
-    format: string
-    byteSize: number
-    filename?: string
-    url: string
-}
-type TreeEntry = { id: string; slugPath: string; name: string }
-type TreeCollection = {
-    slugPath: string
-    name: string
-    entries: TreeEntry[]
-    collections: TreeCollection[]
-}
-export type Entry = {
-    id: string
-    name: string
-    slugPath: string
-    version: { createdAt: string }
-    properties: Record<string, Property>
-    assets: Asset[]
-    mdx?: string
-}
-
 const EMPTY: CmsResources = { groups: [], items: [], shortLinks: [] }
 const ACCENTS: Accent[] = ['red', 'yellow', 'green', 'blue']
 export const SHORT_LINK_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-class ApiError extends Error {
-    constructor(
-        path: string,
-        readonly status: number,
-    ) {
-        super(`${path} responded ${status}`)
-    }
-}
-
-/** Content an editor has to fix, as opposed to Andesine being unreachable. */
-class ContentError extends Error {}
-
-async function get<T>(
-    path: string,
-    params: Record<string, string>,
-): Promise<T> {
-    const url = `${API_URL}${path}?${new URLSearchParams(params)}`
-    const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${API_KEY}` },
-    })
-    if (!response.ok) throw new ApiError(path, response.status)
-    return (await response.json()) as T
-}
-
-const lastSegment = (slugPath: string) =>
-    slugPath.split('/').filter(Boolean).pop() ?? ''
-
-function text(entry: Entry | undefined, key: string): string {
-    const value = entry?.properties[key]?.value
-    if (Array.isArray(value)) return String(value[0] ?? '').trim()
-    return value === undefined || value === null ? '' : String(value).trim()
-}
-
-function sourceAsset(entry: Entry, ref: string): Asset | undefined {
-    const assetID = ref.replace(/^asset:/, '')
-    return entry.assets.find(
-        (candidate) =>
-            candidate.assetID === assetID && candidate.variant === 'source',
-    )
-}
-
-/** The Body fragment of an entry's MDX, dedented, with <Callout> turned into `> [!TYPE] Title`. */
-export function bodyMarkdown(mdx: string): string {
-    const fragment =
-        /<Fragment name="Body">\n([\s\S]*?)\n<\/Fragment>/.exec(mdx)?.[1] ?? ''
-    const markdown = fragment.replace(/^ {2}/gm, '')
-    return markdown.replace(
-        /^<Callout type="(\w+)"(?: title="([^"]*)")?>\n([\s\S]*?)\n<\/Callout>$/gm,
-        (_, type: string, title = '', inner: string) => {
-            const lines = inner.replace(/^ {2}/gm, '').trimEnd().split('\n')
-            const marker = `> [!${type.toUpperCase()}]${title ? ` ${title}` : ''}`
-            return [
-                marker,
-                ...lines.map((line) => (line ? `> ${line}` : '>')),
-            ].join('\n')
-        },
-    )
-}
-
 async function load(): Promise<CmsResources> {
-    const snapshot = await get<{
-        snapshotID: string
-        collection: TreeCollection
-    }>('/content/tree', {
-        collectionSlugPath: '/resources',
-        channel: 'published',
-    })
+    const snapshot = await getTree('/resources')
     // Every later read pins the tree's published snapshot, so all of it comes from one publish.
     // Andesine takes a channel or a snapshot, not both.
     const at = { snapshotID: snapshot.snapshotID }
@@ -191,13 +112,7 @@ async function load(): Promise<CmsResources> {
         })
 
         const entries = await Promise.all(
-            collection.entries.map((summary) =>
-                get<Entry>('/content/entries/get', {
-                    ...at,
-                    entryID: summary.id,
-                    contentFormat: 'mdx',
-                }),
-            ),
+            collection.entries.map((summary) => getEntry(at, summary.id)),
         )
         entries.forEach((entry, index) => {
             const item: CmsItem = {
@@ -209,7 +124,7 @@ async function load(): Promise<CmsResources> {
                 updatedAt: entry.version.createdAt,
             }
             if (text(entry, 'kind') === 'file') {
-                const asset = sourceAsset(entry, text(entry, 'file'))
+                const asset = assetFor(entry, text(entry, 'file'))
                 if (!asset) {
                     console.warn(
                         `[resources] ${slug}/${item.slug}: file item has no uploaded file, skipped.`,
@@ -329,7 +244,7 @@ function resolveDestination(
 ): { url: string; file?: SourceFile } | { problem: string } {
     const destination = text(entry, 'destination')
     if (destination === 'file') {
-        const asset = sourceAsset(entry, text(entry, 'file'))
+        const asset = assetFor(entry, text(entry, 'file'))
         if (!asset || !/^https?:\/\//.test(asset.url)) {
             return { problem: 'has no uploaded file to send people to' }
         }
@@ -371,7 +286,7 @@ let loaded: Promise<CmsResources> | undefined
 /** Everything published, read once per build. */
 export function getResources(): Promise<CmsResources> {
     loaded ??= (async () => {
-        if (!API_URL || !API_KEY) {
+        if (!isAndesineConfigured()) {
             console.warn(
                 '[resources] ANDESINE_API_URL or ANDESINE_READ_KEY is not set, so /resources has no CMS content.',
             )
@@ -381,7 +296,7 @@ export function getResources(): Promise<CmsResources> {
             return await load()
         } catch (error) {
             if (error instanceof ContentError) throw error
-            const message = `Could not read Andesine at ${API_URL}: ${error instanceof Error ? error.message : error}`
+            const message = `Could not read Andesine at ${ANDESINE_URL}: ${error instanceof Error ? error.message : error}`
             if (STRICT)
                 throw new Error(`[resources] ${message}`, { cause: error })
             console.warn(`[resources] ${message}. Showing no CMS content.`)

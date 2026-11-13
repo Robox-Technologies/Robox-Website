@@ -5,6 +5,7 @@ import ArticleBand from './ArticleBand.astro'
 import ResourceSidebar from './ResourceSidebar.astro'
 import PrevNextLinks from './PrevNextLinks.astro'
 import '../styles/codeAndCallouts.css'
+import '@/styles/cmsProse.css'
 
 interface Props {
     /** `<category>/<name>`, matching the article's URL. */
@@ -24,7 +25,7 @@ const { categories, page, prev, next } = await findPage(slug)
 
         <div class="min-w-0 flex-1">
             <p class="mb-10 text-xl leading-[150%]">{page.blurb}</p>
-            <div class="resource-prose max-w-195">
+            <div class="cms-prose max-w-195">
                 <slot />
             </div>
             <PrevNextLinks prev={prev} next={next} />
@@ -41,87 +42,6 @@ const { categories, page, prev, next } = await findPage(slug)
         }
     }
 
-    /* In the base layer so utilities on components placed inside an article still win. */
-    @layer base {
-        .resource-prose > :global(h2) {
-            margin: 48px 0 16px;
-            font-size: 30px;
-            font-weight: 800;
-        }
-        .resource-prose :global(h2:first-child) {
-            margin-top: 0;
-        }
-        .resource-prose > :global(h3) {
-            margin: 32px 0 12px;
-            font-size: 22px;
-            font-weight: 700;
-        }
-        .resource-prose :global(p),
-        .resource-prose :global(li) {
-            font-size: 18px;
-            line-height: 160%;
-        }
-        .resource-prose :global(p) {
-            margin: 12px 0;
-        }
-        .resource-prose :global(ul:not(.plain)),
-        .resource-prose :global(ol) {
-            margin: 12px 0;
-            padding-left: 28px;
-        }
-        .resource-prose :global(ul:not(.plain)) {
-            list-style: disc;
-        }
-        .resource-prose :global(ol) {
-            list-style: decimal;
-        }
-        .resource-prose :global(li) {
-            margin: 4px 0;
-        }
-        /* Inline code in running text only; code blocks style themselves. */
-        .resource-prose :global(p > code),
-        .resource-prose :global(li > code),
-        .resource-prose :global(td > code) {
-            padding: 1px 6px;
-            border-radius: 6px;
-            background: var(--color-tone2);
-            font-size: 0.9em;
-            color: var(--color-black);
-        }
-        /* `separate` + zero spacing, because a collapsed table ignores border-radius. */
-        .resource-prose > :global(table) {
-            width: 100%;
-            margin: 24px 0;
-            border-collapse: separate;
-            border-spacing: 0;
-            border-radius: 16px;
-            background: #ffffff;
-            box-shadow: 6px 6px 0 var(--color-drop-shadow);
-        }
-        .resource-prose > :global(table) :global(th:first-child) {
-            border-top-left-radius: 16px;
-        }
-        .resource-prose > :global(table) :global(th:last-child) {
-            border-top-right-radius: 16px;
-        }
-        .resource-prose > :global(table) :global(th) {
-            padding: 12px 20px;
-            text-align: left;
-            font-weight: 700;
-            color: #ffffff;
-            background: var(--color-black);
-        }
-        .resource-prose > :global(table) :global(td) {
-            padding: 10px 20px;
-            border-top: 2px solid var(--color-tone2);
-            font-size: 18px;
-        }
-        .resource-prose :global(p a),
-        .resource-prose :global(li a) {
-            text-decoration: underline;
-            color: #1a6fa3;
-        }
-    }
 </style>
 
 <script>

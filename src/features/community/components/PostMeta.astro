@@ -2,23 +2,20 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faChalkboardUser, faClock } from '@fortawesome/free-solid-svg-icons'
 import { formatPostedAt } from '../utils/postLinks'
-import type { CommunityAuthor, CommunityOrganisation } from '../types/communityPost'
 
 interface Props {
-    author?: CommunityAuthor
-    organisation?: CommunityOrganisation
+    author?: string
+    organisation?: string
     postedAt: Date
     class?: string
 }
 
 const { author, organisation, postedAt, class: className } = Astro.props
-const affiliation = [organisation?.name, author?.role].filter(Boolean).join(', ')
-const orgHref = organisation?.url
 ---
 
 <dl class:list={['post-meta flex flex-col gap-2 text-xs leading-[140%] text-tone3', className]}>
     {
-        (author || affiliation) && (
+        (author || organisation) && (
             <div class="flex gap-2">
                 <dt class="sr-only">Posted by</dt>
                 <FontAwesomeIcon icon={faChalkboardUser} className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red" aria-hidden="true" />
@@ -26,20 +23,10 @@ const orgHref = organisation?.url
                     {author && (
                         <>
                             <span aria-hidden="true">Posted by </span>
-                            <span class="post-meta-author font-bold">{author.name}</span>
+                            <span class="post-meta-author font-bold">{author}</span>
                         </>
                     )}
-                    {affiliation && (
-                        <span class="post-meta-org block">
-                            {orgHref ? (
-                                <a href={orgHref} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
-                                    {affiliation}
-                                </a>
-                            ) : (
-                                affiliation
-                            )}
-                        </span>
-                    )}
+                    {organisation && <span class="post-meta-org block">{organisation}</span>}
                 </dd>
             </div>
         )
