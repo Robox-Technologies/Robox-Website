@@ -1,6 +1,6 @@
 /** Connection lifecycle: what the website tells the board, and what it survives. */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Pico } from '../communicate'
 import { BaseTransport } from '../transportBase'
@@ -249,5 +249,92 @@ describe('a refused firmware check', () => {
         await vi.waitFor(() => {
             expect(transport.commands()).toContain(COMMANDS.RESTART)
         })
+    })
+})
+
+describe('rebooting into the bootloader', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    /** Everything sent outside a frame, i.e. typed at the REPL. */
+    function rawText(transport: FakeTransport): string {
+        return transport.written
+            .map((chunk) => decoder.decode(chunk))
+            .filter((text) => !text.startsWith(String.fromCharCode(1)))
+            .join('')
+    }
+
+    it('uses the framed command when the board understands it', async () => {
+        const { pico, transport, errors } = connected()
+
+        const rebooted = pico.rebootIntoBootloader()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(transport.commands()).toEqual([COMMANDS.BOOTLOADER])
+
+        // The board rebooting drops the wire.
+        await pico.disconnect()
+
+        await expect(rebooted).resolves.toBe(true)
+        expect(rawText(transport)).toBe('')
+        expect(errors).toEqual([])
+    })
+
+    it('falls back to the REPL when the framed command changes nothing', async () => {
+        const { pico, transport, errors } = connected()
+
+        const rebooted = pico.rebootIntoBootloader()
+        await vi.advanceTimersByTimeAsync(1500)
+        expect(rawText(transport)).toBe(COMMANDS.KEYBOARD_INTERRUPT)
+
+        // Nothing else until the REPL has had time to come up.
+        await vi.advanceTimersByTimeAsync(299)
+        expect(rawText(transport)).toBe(COMMANDS.KEYBOARD_INTERRUPT)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(rawText(transport)).toBe(
+            `${COMMANDS.KEYBOARD_INTERRUPT}import machine\rmachine.bootloader()\r`,
+        )
+
+        await pico.disconnect()
+
+        await expect(rebooted).resolves.toBe(true)
+        expect(errors).toEqual([])
+    })
+
+    it('reports failure quietly when neither route reboots the board', async () => {
+        const { pico, errors } = connected()
+
+        const rebooted = pico.rebootIntoBootloader()
+        await vi.advanceTimersByTimeAsync(1500 + 300 + 3000)
+
+        await expect(rebooted).resolves.toBe(false)
+        expect(errors).toEqual([])
+    })
+
+    it('stays quiet when the framed write itself fails', async () => {
+        const { pico, transport, errors } = connected()
+        transport.failWrites = true
+
+        const rebooted = pico.rebootIntoBootloader()
+        await vi.advanceTimersByTimeAsync(1500 + 300 + 3000)
+
+        await expect(rebooted).resolves.toBe(false)
+        expect(errors).toEqual([])
+    })
+
+    it('leaves bootloaderMode reporting the failure itself', async () => {
+        const { pico, errors } = connected()
+
+        const done = pico.bootloaderMode()
+        await vi.advanceTimersByTimeAsync(1500 + 300 + 3000)
+        await done
+
+        expect(errors).toEqual([
+            'Ro/Box did not reboot into bootloader mode. Try again, or follow the manual steps below.',
+        ])
     })
 })

@@ -35,7 +35,7 @@ import {
 } from './protocol'
 import type { PaletteColorName } from '@/data/colorPalette'
 import { uploadProgram } from './uploader'
-import { programChecksum } from './frames'
+import { Kind, encodeFrame, programChecksum } from './frames'
 import { BaseTransport, delay, errorMessage } from './transportBase'
 import type { BleDevice } from '@capacitor-community/bluetooth-le'
 
@@ -49,8 +49,16 @@ type PicoEventHandler = (data: unknown) => void
 const FIRMWARE_CHECK_TIMEOUT_MS = 2500
 const PROGRAM_VERIFY_TIMEOUT_MS = 2500
 
-/** How long to wait for the wire to actually drop before giving up on a bootloader-entry attempt. */
-const BOOTLOADER_CONFIRM_TIMEOUT_MS = 3000
+/**
+ * How long each bootloader-entry attempt waits for the wire to drop. Framed
+ * boards act on `BOOTLOADER` at once, so that attempt is short; the REPL
+ * route has to interrupt a running program first.
+ */
+const FRAMED_BOOTLOADER_TIMEOUT_MS = 1500
+const LEGACY_BOOTLOADER_TIMEOUT_MS = 3000
+
+/** Ctrl-C drops a running program into the REPL; lines sent before it is listening are lost. */
+const REPL_READY_DELAY_MS = 300
 /**
  * How long to wait for the board's "renaming" ack - sent immediately, before
  * the AT09 module does anything disruptive, so this only needs to cover
@@ -537,14 +545,14 @@ export class Pico {
 
     /**
      * A failed firmware check only warrants the original failure message if
-     * the legacy bootloader fallback couldn't get the board into bootloader
-     * mode either - if it worked, the board is already rebooting to update
-     * mode and there's nothing left for the student to act on.
+     * the board couldn't be rebooted into bootloader mode either - if it
+     * worked, the board is already rebooting to update mode and there's
+     * nothing left for the student to act on.
      */
     private async recoverViaLegacyBootloader(
         failureMessage: string,
     ): Promise<void> {
-        const rebooted = await this.tryLegacyBootloaderFallback()
+        const rebooted = await this.rebootIntoBootloader()
         if (rebooted) {
             this.emit('bootloaderEntered', {})
             return
@@ -558,13 +566,13 @@ export class Pico {
      * might trigger it - a board fast enough to reboot before this is
      * listening would otherwise have its confirmation dropped on the floor.
      */
-    private awaitBootloaderReboot(): Promise<boolean> {
+    private awaitBootloaderReboot(timeoutMs: number): Promise<boolean> {
         const confirmed = new Promise<boolean>((resolve) => {
             this.bootloaderRebootConfirmed = () => resolve(true)
         })
 
         const timedOut = new Promise<boolean>((resolve) => {
-            setTimeout(() => resolve(false), BOOTLOADER_CONFIRM_TIMEOUT_MS)
+            setTimeout(() => resolve(false), timeoutMs)
         })
 
         return Promise.race([confirmed, timedOut]).finally(() => {
@@ -573,27 +581,54 @@ export class Pico {
     }
 
     /**
-     * Boards this build can't talk to won't understand the framed
-     * `BOOTLOADER` command either, so a failed firmware check is their only
-     * route into bootloader mode: interrupt whatever they're running and
-     * drop into the REPL by hand, the way the pre-framed-protocol client
-     * used to.
+     * Reboots the board into bootloader mode, whatever firmware it runs, and
+     * resolves whether the wire actually dropped - a write succeeding only
+     * means the board received it. Quiet: callers decide what to report.
      *
-     * Whether this actually worked can't be read off the writes themselves -
-     * `machine.bootloader()` reboots the board asynchronously, so every write
-     * up to and including it can succeed on a board that never reboots at
-     * all (e.g. one stuck somewhere the REPL can't hear Ctrl-C). The wire
-     * itself dropping, via `awaitBootloaderReboot`, is the only real proof.
+     * Framed `BOOTLOADER` first, since every firmware from 2.0.0 understands
+     * it, however out of date. Only if that changes nothing does it fall back
+     * to the REPL, for boards older than the framed protocol.
      */
-    private async tryLegacyBootloaderFallback(): Promise<boolean> {
-        if (!(this.communication instanceof BaseTransport)) return false
+    async rebootIntoBootloader(): Promise<boolean> {
+        const communication = this.communication
+        if (!(communication instanceof BaseTransport)) return false
 
-        const confirmation = this.awaitBootloaderReboot()
+        const framed = this.awaitBootloaderReboot(FRAMED_BOOTLOADER_TIMEOUT_MS)
+        // `writeFrames`, not `write`: a failed `write` reports an error.
+        void communication
+            .writeFrames([
+                encodeFrame(
+                    communication.takeSequence(1),
+                    Kind.COMMAND,
+                    COMMANDS.BOOTLOADER,
+                ),
+            ])
+            .catch(() => {})
+        if (await framed) return true
+
+        return this.rebootViaRepl(communication)
+    }
+
+    /**
+     * Interrupts whatever the board is running and drops into the REPL by
+     * hand, the way the pre-framed-protocol client used to.
+     *
+     * `machine.bootloader()` reboots asynchronously, so every write can
+     * succeed on a board that never reboots (e.g. one stuck where the REPL
+     * can't hear Ctrl-C). The wire dropping is the only real proof.
+     */
+    private async rebootViaRepl(
+        communication: BaseTransport,
+    ): Promise<boolean> {
+        const confirmation = this.awaitBootloaderReboot(
+            LEGACY_BOOTLOADER_TIMEOUT_MS,
+        )
 
         try {
-            await this.communication.writeRaw(COMMANDS.KEYBOARD_INTERRUPT)
-            await this.communication.writeRaw('import machine\r')
-            await this.communication.writeRaw('machine.bootloader()\r')
+            await communication.writeRaw(COMMANDS.KEYBOARD_INTERRUPT)
+            await delay(REPL_READY_DELAY_MS)
+            await communication.writeRaw('import machine\r')
+            await communication.writeRaw('machine.bootloader()\r')
         } catch {
             // A write failing here usually means the reboot already dropped the link.
         }
@@ -626,10 +661,7 @@ export class Pico {
      * through, or `error` if it didn't - there is no other way to find out.
      */
     async bootloaderMode(): Promise<void> {
-        const confirmation = this.awaitBootloaderReboot()
-        void this.communication?.write(COMMANDS.BOOTLOADER)
-
-        if (await confirmation) {
+        if (await this.rebootIntoBootloader()) {
             this.emit('bootloaderEntered', {})
         } else {
             this.emit('error', {
