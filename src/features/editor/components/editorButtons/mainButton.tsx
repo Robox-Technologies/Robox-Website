@@ -50,8 +50,9 @@ export default function MainButton() {
 
     // A failed firmware check drops connectionStatus back to DISCONNECTED
     // (see communicate.ts), so this is the state that actually means
-    // "board found, but too old to talk to" - send the user to the flash
-    // page instead of leaving them stuck on "Connect to Ro/Box".
+    // "board found, but too old to talk to" - open the flash firmware modal
+    // (rendered by projectSettings.astro) instead of leaving them stuck on
+    // "Connect to Ro/Box".
     const needsFirmwareUpdate =
         connectionStatus === ConnectionStatus.DISCONNECTED &&
         isFirmwareOutOfDate
@@ -78,15 +79,23 @@ export default function MainButton() {
         },
     }
 
-    const handleClick = stateClickHandlers[connectionStatus]
+    // A React island mounts after modalDialog.astro binds `data-open-modal`,
+    // so open the dialog directly.
+    const openFlashDialog = () => {
+        const dialog = document.getElementById('update-firmware-dialog')
+        if (dialog instanceof HTMLDialogElement) dialog.showModal()
+    }
+
+    const handleClick = needsFirmwareUpdate
+        ? openFlashDialog
+        : stateClickHandlers[connectionStatus]
     return (
         <Button
-            href={needsFirmwareUpdate ? '../flash' : undefined}
             className={twMerge(
                 `rounded-3xl box-shadow w-65 text-xl font-bold py-3 px-2 pointer-events-auto ${className}`,
             )}
-            onClick={needsFirmwareUpdate ? undefined : handleClick}
-            disabled={!needsFirmwareUpdate && !handleClick}
+            onClick={handleClick}
+            disabled={!handleClick}
         >
             {children}
         </Button>

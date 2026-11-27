@@ -303,7 +303,7 @@ export class Pico {
     /** Guarded, because USB re-enumeration and flaky BLE report the same disconnect repeatedly. */
     async disconnect(): Promise<void> {
         // Fires even though `connectionStatus` is already DISCONNECTED by the
-        // time a legacy-bootloader reboot actually drops the wire - that
+        // time a reboot after a failed firmware check drops the wire - that
         // early return below would otherwise swallow the one signal that
         // proves the reboot happened.
         this.bootloaderRebootConfirmed?.()
@@ -385,9 +385,9 @@ export class Pico {
                     connectionStatus: ConnectionStatus.DISCONNECTED,
                     firmwareVersion: version,
                 })
-                void this.recoverViaLegacyBootloader(
-                    `This Ro/Box is running firmware ${version}, and ${MINIMUM_FIRMWARE_VERSION} or newer is required. Please update it before uploading.`,
-                )
+                this.emit('error', {
+                    message: `This Ro/Box is running firmware ${version}, and ${MINIMUM_FIRMWARE_VERSION} or newer is required. Please update it before uploading.`,
+                })
                 return
             }
 
@@ -530,7 +530,7 @@ export class Pico {
                     connectionStatus: ConnectionStatus.DISCONNECTED,
                     firmwareStatus: FirmwareStatus.OUT_OF_DATE,
                 })
-                void this.recoverViaLegacyBootloader(message)
+                this.emit('error', { message })
             } else {
                 const message =
                     'Ro/Box did not respond to the firmware check! Please try disconnecting and reconnecting it. If this issue persists, try reflashing the Ro/Box.'
@@ -538,26 +538,9 @@ export class Pico {
                     connectionStatus: ConnectionStatus.DISCONNECTED,
                     firmwareStatus: FirmwareStatus.NO_RESPONSE,
                 })
-                void this.recoverViaLegacyBootloader(message)
+                this.emit('error', { message })
             }
         }, FIRMWARE_CHECK_TIMEOUT_MS)
-    }
-
-    /**
-     * A failed firmware check only warrants the original failure message if
-     * the board couldn't be rebooted into bootloader mode either - if it
-     * worked, the board is already rebooting to update mode and there's
-     * nothing left for the student to act on.
-     */
-    private async recoverViaLegacyBootloader(
-        failureMessage: string,
-    ): Promise<void> {
-        const rebooted = await this.rebootIntoBootloader()
-        if (rebooted) {
-            this.emit('bootloaderEntered', {})
-            return
-        }
-        this.emit('error', { message: failureMessage })
     }
 
     /**

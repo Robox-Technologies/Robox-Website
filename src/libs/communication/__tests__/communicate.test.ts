@@ -86,7 +86,7 @@ describe('releasing the board', () => {
         const { pico, transport } = connected()
 
         await pico.connect({} as never)
-        transport.reply('firmware', '2.0.0+proto2')
+        transport.reply('firmware', '2.6.0+proto2')
         expect(pico.getState().connectionStatus).toBe(
             ConnectionStatus.CONNECTED,
         )
@@ -104,7 +104,7 @@ describe('releasing the board', () => {
         const { pico, transport } = connected()
 
         await pico.connect({} as never)
-        transport.reply('firmware', '2.0.0+proto2')
+        transport.reply('firmware', '2.6.0+proto2')
 
         // Switching the toggle from USB to Bluetooth. Without the release the
         // board keeps claiming USB.
@@ -117,7 +117,7 @@ describe('releasing the board', () => {
         const { pico, transport, errors } = connected()
 
         await pico.connect({} as never)
-        transport.reply('firmware', '2.0.0+proto2')
+        transport.reply('firmware', '2.6.0+proto2')
 
         // An unexpected disconnect: the transport is there, but dead.
         transport.failWrites = true
@@ -163,7 +163,7 @@ describe('module chatter on the shared link', () => {
         // The module reports link state on the same UART and terminates none
         // of it, so it lands in front of the next frame.
         transport.deliver('OK+CONN')
-        transport.reply('firmware', '2.0.0+proto2')
+        transport.reply('firmware', '2.6.0+proto2')
 
         expect(pico.getState().firmwareStatus).toBe(FirmwareStatus.UP_TO_DATE)
         expect(pico.getState().connectionStatus).toBe(
@@ -178,7 +178,7 @@ describe('module chatter on the shared link', () => {
         for (let i = 0; i < 2000; i += 1) transport.deliver('OK+LOST')
 
         // And the link still works afterwards.
-        transport.reply('firmware', '2.0.0+proto2')
+        transport.reply('firmware', '2.6.0+proto2')
         expect(pico.getState().firmwareStatus).toBe(FirmwareStatus.UP_TO_DATE)
     })
 })
@@ -219,7 +219,7 @@ describe('a refused firmware check', () => {
         const { pico, transport, errors } = connected()
 
         await pico.connect({} as never)
-        transport.reply('firmware', '2.1.0+proto2')
+        transport.reply('firmware', '2.6.0+proto2')
         pico.colorMode()
         transport.reply('error', 'No colour sensor attached')
 
@@ -237,7 +237,7 @@ describe('a refused firmware check', () => {
         const { pico, transport } = connected()
 
         await pico.connect({} as never)
-        transport.reply('firmware', '2.0.0+proto2')
+        transport.reply('firmware', '2.6.0+proto2')
         transport.reply('error', 'ZeroDivisionError: divide by zero')
 
         expect(pico.getState().connectionStatus).toBe(
@@ -336,5 +336,53 @@ describe('rebooting into the bootloader', () => {
         expect(errors).toEqual([
             'Ro/Box did not reboot into bootloader mode. Try again, or follow the manual steps below.',
         ])
+    })
+})
+
+describe('a firmware check that fails', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    function watchBootloader(pico: Pico): () => boolean {
+        let entered = false
+        pico.on('bootloaderEntered', () => {
+            entered = true
+        })
+        return () => entered
+    }
+
+    it('reports an out-of-date board without rebooting it', async () => {
+        const { pico, transport, errors } = connected()
+        const entered = watchBootloader(pico)
+
+        await pico.connect({} as never)
+        transport.reply('firmware', '2.2.0+proto2')
+        await vi.advanceTimersByTimeAsync(10_000)
+
+        expect(transport.commands()).toEqual([COMMANDS.FIRMWARE_CHECK])
+        expect(transport.written).toHaveLength(1)
+        expect(entered()).toBe(false)
+        expect(errors).toHaveLength(1)
+        expect(errors[0]).toContain('2.2.0')
+        expect(pico.getState().firmwareStatus).toBe(FirmwareStatus.OUT_OF_DATE)
+    })
+
+    it('reports a silent board without rebooting it', async () => {
+        const { pico, transport, errors } = connected()
+        const entered = watchBootloader(pico)
+
+        await pico.connect({} as never)
+        await vi.advanceTimersByTimeAsync(10_000)
+
+        expect(transport.commands()).toEqual([COMMANDS.FIRMWARE_CHECK])
+        expect(transport.written).toHaveLength(1)
+        expect(entered()).toBe(false)
+        expect(errors).toHaveLength(1)
+        expect(pico.getState().firmwareStatus).toBe(FirmwareStatus.NO_RESPONSE)
     })
 })

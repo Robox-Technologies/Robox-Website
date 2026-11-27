@@ -14,7 +14,7 @@ import Button from '@/components/button';
 <script>
     import { pico } from "@/libs/communication/communicate";
     import type { PicoState } from "src/types/communication";
-    import { ConnectionStatus } from "src/types/communication";
+    import { ConnectionStatus, FirmwareStatus } from "src/types/communication";
     import { dispatchFlashAdvance, setButtonBusy, type Stage } from "../stage";
     import { toast } from "@/libs/ui/toast";
 
@@ -40,32 +40,51 @@ import Button from '@/components/button';
         const ownStage = root.closest<HTMLElement>(".stageFlowStage");
         const isActive = () => !!dialog?.open && !ownStage?.classList.contains("hidden");
 
-        // The button just reflects pico's live connection status, same as
-        // everywhere else it's used (e.g. the editor's connect button).
+        // Set while this flow's own reboot is in flight, so the failed-check
+        // error that arrives alongside it doesn't read as a failure.
+        let rebooting = false;
         let hasTriggeredReboot = false;
 
-        // Separate from `hasTriggeredReboot`: the "connected" branch below
-        // already sets that flag the instant it calls `bootloaderMode()`, so
-        // reusing it to guard the advance too would make `bootloaderEntered`
-        // a no-op on exactly the path it needs to fire for.
-        let hasAdvanced = false;
+        // Whether this click's firmware check has started. The status left by
+        // an earlier attempt (e.g. OUT_OF_DATE) mustn't trigger a reboot early.
+        let checkStarted = false;
+
+        /** Reboots whatever the check found: up to date, out of date or silent. */
+        async function reboot() {
+            hasTriggeredReboot = true;
+            rebooting = true;
+            setButtonBusy(connectButton!, true);
+            const rebooted = await pico.rebootIntoBootloader();
+            rebooting = false;
+            if (!isActive()) return;
+
+            if (rebooted) {
+                dispatchFlashAdvance(root, "flash");
+                return;
+            }
+
+            hasTriggeredReboot = false;
+            setButtonBusy(connectButton!, false);
+            toast.danger({
+                title: "Couldn't Reboot Automatically",
+                message: "Your Ro/Box didn't restart in update mode. You can try again, or do it by hand below.",
+            });
+        }
 
         function updateUI(state: PicoState) {
             const hasMethod = state.communicationMethod !== null;
             const connecting = state.connectionStatus === ConnectionStatus.CONNECTING;
-            const connected = state.connectionStatus === ConnectionStatus.CONNECTED;
-            if (connected && !hasTriggeredReboot && isActive()) {
-                hasTriggeredReboot = true;
+            if (state.firmwareStatus === FirmwareStatus.CHECKING) checkStarted = true;
 
-                // Only advances on the `bootloaderEntered` event below - `bootloaderMode()`
-                // confirms the reboot actually happened before reporting anything, so
-                // there is no other, unconfirmed way this flow moves to the flash stage.
-                void pico.bootloaderMode();
+            const checkSettled =
+                state.connectionStatus === ConnectionStatus.CONNECTED ||
+                state.firmwareStatus === FirmwareStatus.OUT_OF_DATE ||
+                state.firmwareStatus === FirmwareStatus.NO_RESPONSE;
+            if (checkStarted && checkSettled && !hasTriggeredReboot && isActive()) {
+                void reboot();
             }
 
             connectButton!.classList.toggle("hidden", !hasMethod);
-
-            // Stay busy until the reboot is confirmed (or fails) below.
             setButtonBusy(connectButton!, connecting || hasTriggeredReboot);
         }
 
@@ -73,10 +92,10 @@ import Button from '@/components/button';
         pico.on("stateChange", updateUI);
         updateUI(pico.getState());
 
-        /** "Flash Another Device" returns here without a reload, so arm a fresh connection each time. */
+        /** "Update Another Ro/Box" returns here without a reload, so arm a fresh connection each time. */
         async function armForBootloaderStage() {
             hasTriggeredReboot = false;
-            hasAdvanced = false;
+            checkStarted = false;
 
             await pico.setCommunicationMethod("USB");
         }
@@ -88,39 +107,21 @@ import Button from '@/components/button';
             if (dialog?.open) void armForBootloaderStage();
         });
 
+        // Connection failures: the port wouldn't open, or the board refused
+        // the check. A too-old or silent board isn't one - it gets rebooted.
         pico.on("error", (data) => {
-            if (!isActive()) return;
-            // An unconfirmed reboot (see `bootloaderMode()`/
-            // `recoverViaLegacyBootloader` in communicate.ts) leaves this
-            // flow with no further `stateChange` to clear its busy state on
-            // its own, so this is the only place that happens - safe to do
-            // unconditionally, since any other error already reset it via a
-            // `stateChange` before this ever fires.
+            if (!isActive() || rebooting) return;
             hasTriggeredReboot = false;
             setButtonBusy(connectButton!, false);
             toast.danger({
                 title: "Couldn't Connect Automatically",
-                message: `${data.message} You can try again, or follow the manual steps below.`,
+                message: `${data.message} You can try again, or do it by hand below.`,
             });
-        });
-
-        // The only route to the flash stage - fired once `disconnect()`
-        // confirms a reboot actually happened, whether via `bootloaderMode()`
-        // above (firmware already up to date) or the legacy REPL fallback a
-        // failed firmware check triggers on its own (see
-        // `recoverViaLegacyBootloader` in communicate.ts).
-        pico.on("bootloaderEntered", () => {
-            if (hasAdvanced || !isActive()) return;
-            hasAdvanced = true;
-            // The wait is over - moving on, not staying busy for a stage
-            // this button is about to be hidden away from.
-            setButtonBusy(connectButton!, false);
-            dispatchFlashAdvance(root, "flash");
         });
 
         connectButton.addEventListener("click", () => {
             hasTriggeredReboot = false;
-            hasAdvanced = false;
+            checkStarted = false;
             pico.request();
         });
     });
