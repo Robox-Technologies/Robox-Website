@@ -3,10 +3,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBolt, faSpinner } from '@fortawesome/free-solid-svg-icons';
 import Button from '@/components/button';
 ---
-<div class="automaticBootsel flex flex-col gap-3">
-    <p class="text-gray-800">Connect your Ro/Box over USB and we'll ask it to reboot itself into firmware update mode.</p>
-
-    <Button id="flash-connect" className="bg-blue self-start">
+<div class="automaticBootsel flex flex-col items-start gap-3">
+    <p class="text-gray-800">Plug your Ro/Box into this computer with a USB cable, and we'll restart it in update mode.</p>
+    <Button id="flash-connect" className="bg-blue">
         <FontAwesomeIcon icon={faBolt} className="busyIcon mr-2" />
         <FontAwesomeIcon icon={faSpinner} className="busySpinner mr-2 hidden! fa-spin" />
         Reboot via USB

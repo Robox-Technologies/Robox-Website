@@ -1,5 +1,4 @@
 ---
-import StageStepper from '@/components/stageStepper.astro';
 import Connect from './components/connect.astro';
 
 interface Props {
@@ -13,13 +12,6 @@ const { namespace, calibration, showConnect = true } = Astro.props;
 ---
 {/* Lives inside a calibration dialog, which supplies the panel and title. */}
 <div class="calibration flex flex-col gap-6" data-stage-flow-root data-namespace={namespace}>
-    {showConnect && (
-        <StageStepper
-            namespace={namespace}
-            stages={['connect', 'calibrate']}
-            stageLabels={{ connect: 'Connect', calibrate: 'Calibrate' }}
-        />
-    )}
     <div class="stageFlowStages overflow-hidden transition-[height] duration-300 ease-out motion-reduce:transition-none">
         <div class="stageFlowStage flex flex-col gap-4 py-1" data-stage="connect">
             {showConnect && <h2 class="text-xl font-bold text-black">Step 1: Connect your Ro/Box</h2>}

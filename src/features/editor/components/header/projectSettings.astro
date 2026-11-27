@@ -73,7 +73,7 @@ const isIOSBuild = process.env.IOS_BUILD === "true"
     {/* Outside the menu, which hides when it closes. Calibration opens while connected, so no Connect step. */}
     <ColorCalibration showConnect={false} />
     <MotorCalibration showConnect={false} />
-    {!isIOSBuild && <FlashDevice />}
+    {!isIOSBuild && <FlashDevice inProject />}
 </div>
 
 <script>

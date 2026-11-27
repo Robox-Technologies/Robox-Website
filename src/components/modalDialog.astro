@@ -14,6 +14,9 @@ interface Props {
 
 const { id, title, subtitle, closeLabel = 'Close', panelClass } = Astro.props
 const titleId = `${id}-title`
+// Rendered up front: a conditional `slot="stepper"` still counts for `slots.has()` when it renders nothing.
+const stepper = Astro.slots.has('stepper') ? (await Astro.slots.render('stepper')).trim() : ''
+const hasStepper = stepper !== ''
 ---
 
 {/* `.modal` keeps the editor's settings menu open while a dialog it launched is in use. */}
@@ -37,10 +40,19 @@ const titleId = `${id}-title`
             <FontAwesomeIcon icon={faXmark} />
         </button>
 
+        {/* Same height as the close button, so the two share a centre line. */}
+        {hasStepper && (
+            <div class="border-b border-gray-200 pt-6 pb-4 pl-8 pr-20">
+                <div class="flex h-[2.34375rem] items-center">
+                    <div class="w-full" set:html={stepper} />
+                </div>
+            </div>
+        )}
+
         {Astro.slots.has('header') ? (
             <slot name="header" />
         ) : (
-            <div class="px-8 pt-6 pb-3 pr-16">
+            <div class:list={['px-8 pb-3 pr-16', hasStepper ? 'pt-5' : 'pt-6']}>
                 <h2 id={titleId} class="text-3xl font-extrabold leading-tight">
                     {title}
                 </h2>
@@ -49,6 +61,13 @@ const titleId = `${id}-title`
         )}
 
         <slot />
+
+        {/* Mirrors the stepper strip: divider on the inside edge, 16px in, 24px out. */}
+        {Astro.slots.has('footer') && (
+            <div class="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 px-8 pt-4 pb-6">
+                <slot name="footer" />
+            </div>
+        )}
     </div>
 </dialog>
 

@@ -1,6 +1,7 @@
 ---
 import ModalDialog from '@/components/modalDialog.astro';
 import Calibration from '@/features/studentHub/calibration/calibration.astro';
+import StageStepper from '@/components/stageStepper.astro';
 import CalibratePanel from './components/calibratePanel.astro';
 
 interface Props {
@@ -17,6 +18,14 @@ const { showConnect = true } = Astro.props;
     closeLabel="Close motor calibration"
     panelClass="max-w-2xl"
 >
+    {showConnect && (
+        <StageStepper
+            slot="stepper"
+            namespace="motorcalibration"
+            stages={['connect', 'calibrate']}
+            stageLabels={{ connect: 'Connect', calibrate: 'Calibrate' }}
+        />
+    )}
     <div class="min-h-0 overflow-y-auto px-8 pt-2 pb-8">
         <Calibration namespace="motorcalibration" calibration="motors" showConnect={showConnect}>
             <CalibratePanel />

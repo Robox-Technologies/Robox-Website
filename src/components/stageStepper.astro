@@ -44,9 +44,12 @@ const { namespace, stages, stageLabels } = Astro.props
         const steps = stepper.querySelectorAll<HTMLLIElement>(":scope > .stageStep");
         const connectors = stepper.querySelectorAll<HTMLLIElement>(":scope > .stageStepConnector");
         // The orchestrator dispatches on its own root rather than bubbling,
-        // since it needs to reach a descendant instead of an ancestor.
-        const root = stepper.closest<HTMLElement>("[data-stage-flow-root]");
-        if (!root) throw new Error("Stage stepper must be nested inside a [data-stage-flow-root] element");
+        // since it needs to reach a descendant instead of an ancestor. In a
+        // modal the stepper sits in the dialog's top slot, beside the root.
+        const root =
+            stepper.closest<HTMLElement>("[data-stage-flow-root]") ??
+            stepper.closest("dialog")?.querySelector<HTMLElement>("[data-stage-flow-root]");
+        if (!root) throw new Error("Stage stepper must share a [data-stage-flow-root] element or dialog with its flow");
 
         function setIconVisible(icon: HTMLElement, visible: boolean) {
             icon.classList.toggle("opacity-100", visible);
