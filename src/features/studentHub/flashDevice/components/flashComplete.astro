@@ -18,11 +18,6 @@ import { faCheck } from '@fortawesome/free-solid-svg-icons';
     document.querySelectorAll<HTMLDivElement>(".flashComplete").forEach((root) => {
         // The buttons live in the dialog footer (flashDevice.astro).
         const dialog = root.closest("dialog");
-        const close = dialog?.querySelector<HTMLButtonElement>("#flash-done-close");
-        if (!close) throw new Error("Flash complete elements not found");
-
-        close.addEventListener("click", () => dialog?.close());
-
         dialog?.querySelector("#flash-again")?.addEventListener("click", () => {
             dispatchFlashAdvance(root, "bootloader");
         });

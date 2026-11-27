@@ -66,10 +66,12 @@ const { inProject = false } = Astro.props;
                 Select RPI-RP2 Drive
             </Button>
         </div>
-        <div class="flashFooterStage hidden flex flex-wrap justify-end gap-3" data-footer-stage="done">
-            {!inProject && <Button id="flash-again" className="bg-gray-500">Update Another Ro/Box</Button>}
-            <Button id="flash-done-close" className="bg-green">Done</Button>
-        </div>
+        {/* The ✕ closes; a project has only the one Ro/Box, so it has no Done buttons at all. */}
+        {!inProject && (
+            <div class="flashFooterStage hidden flex flex-wrap justify-end gap-3" data-footer-stage="done">
+                <Button id="flash-again" className="bg-gray-500">Update Another Ro/Box</Button>
+            </div>
+        )}
     </div>
 </ModalDialog>
 <script>
