@@ -35,7 +35,7 @@ import {
 } from './protocol'
 import type { PaletteColorName } from '@/data/colorPalette'
 import { uploadProgram } from './uploader'
-import { Kind, encodeFrame, programChecksum } from './frames'
+import { programChecksum } from './frames'
 import { BaseTransport, delay, errorMessage } from './transportBase'
 import type { BleDevice } from '@capacitor-community/bluetooth-le'
 
@@ -52,13 +52,8 @@ const PROGRAM_VERIFY_TIMEOUT_MS = 2500
 /** Longest the goodbye to the board may take; to a board that has already gone, it never finishes. */
 const RELEASE_TIMEOUT_MS = 1000
 
-/**
- * How long each bootloader-entry attempt waits for the wire to drop. Framed
- * boards act on `BOOTLOADER` at once, so that attempt is short; the REPL
- * route has to interrupt a running program first.
- */
-const FRAMED_BOOTLOADER_TIMEOUT_MS = 1500
-const LEGACY_BOOTLOADER_TIMEOUT_MS = 3000
+/** Longest the reboot lines may take to send, REPL pause included. */
+const REBOOT_SEND_TIMEOUT_MS = 2000
 
 /** Ctrl-C drops a running program into the REPL; lines sent before it is listening are lost. */
 const REPL_READY_DELAY_MS = 300
@@ -96,15 +91,6 @@ export class Pico {
     private responded: boolean = false
     private firmwareConfirmed: boolean = false
     private toastsEnabled: boolean = true
-
-    /**
-     * Set while `awaitBootloaderReboot` is waiting to see whether the board
-     * actually rebooted. `disconnect()` resolves it - the wire dropping is
-     * the only real proof bootsel engaged, since a board that silently
-     * ignored the attempt (framed `BOOTLOADER` or the legacy REPL fallback
-     * alike) looks identical up to this point.
-     */
-    private bootloaderRebootConfirmed: (() => void) | null = null
 
     /** Protocol the board speaks. 1 is the unframed legacy path. */
     private protocolVersion: number = 1
@@ -313,12 +299,6 @@ export class Pico {
 
     /** Guarded, because USB re-enumeration and flaky BLE report the same disconnect repeatedly. */
     async disconnect(): Promise<void> {
-        // Fires even though `connectionStatus` is already DISCONNECTED by the
-        // time a reboot after a failed firmware check drops the wire - that
-        // early return below would otherwise swallow the one signal that
-        // proves the reboot happened.
-        this.bootloaderRebootConfirmed?.()
-        this.bootloaderRebootConfirmed = null
         this.uploadVerified = false
         this.verifiedProgram = null
 
@@ -568,79 +548,35 @@ export class Pico {
     }
 
     /**
-     * Races `disconnect()` confirming a bootloader-entry attempt actually
-     * rebooted the board against a timeout. Set up before the write that
-     * might trigger it - a board fast enough to reboot before this is
-     * listening would otherwise have its confirmation dropped on the floor.
-     */
-    private awaitBootloaderReboot(timeoutMs: number): Promise<boolean> {
-        const confirmed = new Promise<boolean>((resolve) => {
-            this.bootloaderRebootConfirmed = () => resolve(true)
-        })
-
-        const timedOut = new Promise<boolean>((resolve) => {
-            setTimeout(() => resolve(false), timeoutMs)
-        })
-
-        return Promise.race([confirmed, timedOut]).finally(() => {
-            this.bootloaderRebootConfirmed = null
-        })
-    }
-
-    /**
-     * Reboots the board into bootloader mode, whatever firmware it runs, and
-     * resolves whether the wire actually dropped - a write succeeding only
-     * means the board received it. Quiet: callers decide what to report.
+     * Reboots the board into bootloader mode over the REPL: Ctrl-C drops it
+     * out of whatever it's running, whatever its firmware, then
+     * `machine.bootloader()`. USB only - Bluetooth doesn't reach the REPL.
      *
-     * Framed `BOOTLOADER` first, since every firmware from 2.0.0 understands
-     * it, however out of date. Only if that changes nothing does it fall back
-     * to the REPL, for boards older than the framed protocol.
+     * Resolves whether the lines were sent, not whether the board rebooted:
+     * the drive appearing is the proof, and the flash step checks for it.
+     * Quiet: callers decide what to report.
      */
     async rebootIntoBootloader(): Promise<boolean> {
         const communication = this.communication
-        if (!(communication instanceof BaseTransport)) return false
+        if (!communication) return false
 
-        const framed = this.awaitBootloaderReboot(FRAMED_BOOTLOADER_TIMEOUT_MS)
-        // `writeFrames`, not `write`: a failed `write` reports an error.
-        void communication
-            .writeFrames([
-                encodeFrame(
-                    communication.takeSequence(1),
-                    Kind.COMMAND,
-                    COMMANDS.BOOTLOADER,
-                ),
-            ])
-            .catch(() => {})
-        if (await framed) return true
-
-        return this.rebootViaRepl(communication)
-    }
-
-    /**
-     * Interrupts whatever the board is running and drops into the REPL by
-     * hand, the way the pre-framed-protocol client used to.
-     *
-     * `machine.bootloader()` reboots asynchronously, so every write can
-     * succeed on a board that never reboots (e.g. one stuck where the REPL
-     * can't hear Ctrl-C). The wire dropping is the only real proof.
-     */
-    private async rebootViaRepl(
-        communication: BaseTransport,
-    ): Promise<boolean> {
-        const confirmation = this.awaitBootloaderReboot(
-            LEGACY_BOOTLOADER_TIMEOUT_MS,
-        )
-
-        try {
+        const send = async () => {
             await communication.writeRaw(COMMANDS.KEYBOARD_INTERRUPT)
             await delay(REPL_READY_DELAY_MS)
+            // A frame still unread when Ctrl-C lands reaches the REPL, and its
+            // SOH byte is Ctrl-A: raw REPL, which never runs lines. Ctrl-B
+            // leaves it; the Ctrl-Cs either side clear any half-typed line.
+            await communication.writeRaw(COMMANDS.LEAVE_RAW_REPL)
             await communication.writeRaw('import machine\r')
             await communication.writeRaw('machine.bootloader()\r')
-        } catch {
-            // A write failing here usually means the reboot already dropped the link.
+            return true
         }
 
-        return confirmation
+        // Bounded: writes to a board that has already gone can hang forever.
+        return Promise.race([
+            send().catch(() => false),
+            delay(REBOOT_SEND_TIMEOUT_MS).then(() => false),
+        ])
     }
 
     write(command: string | string[]): void {
@@ -658,24 +594,6 @@ export class Pico {
             isRestarting: true,
         })
         void this.communication?.write(COMMANDS.RESTART)
-    }
-
-    /**
-     * Reboots into bootloader mode and confirms it actually happened before
-     * telling the caller anything - a `write()` resolving only means the
-     * board received the command, not that it acted on it. Emits
-     * `bootloaderEntered` once `disconnect()` proves the reboot went
-     * through, or `error` if it didn't - there is no other way to find out.
-     */
-    async bootloaderMode(): Promise<void> {
-        if (await this.rebootIntoBootloader()) {
-            this.emit('bootloaderEntered', {})
-        } else {
-            this.emit('error', {
-                message:
-                    'Ro/Box did not reboot into bootloader mode. Try again, or follow the manual steps below.',
-            })
-        }
     }
 
     request(): void {
@@ -857,7 +775,7 @@ export class Pico {
      * Test-drives the whole robot at a fixed speed in one direction, through
      * the board's normal `Motors.run_motors` pipeline - so it reflects
      * whatever bias/reverse/swap is currently set. A direct action like
-     * `restart()` or `bootloaderMode()`, not a calibration value: no reply,
+     * `restart()`, not a calibration value: no reply,
      * so no `calibrationCommandPending` guard either.
      */
     testDrive(direction: TestDriveDirection): void {

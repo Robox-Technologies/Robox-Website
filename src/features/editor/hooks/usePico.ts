@@ -55,10 +55,6 @@ export function usePico() {
         pico.runCode()
     }, [])
 
-    const bootloaderMode = useCallback(() => {
-        void pico.bootloaderMode()
-    }, [])
-
     return {
         // State
         connectionStatus: state.connectionStatus,
@@ -87,6 +83,5 @@ export function usePico() {
         colorResetColor,
         sendAndRunCode,
         runCode,
-        bootloaderMode,
     }
 }

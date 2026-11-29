@@ -269,73 +269,41 @@ describe('rebooting into the bootloader', () => {
             .join('')
     }
 
-    it('uses the framed command when the board understands it', async () => {
+    it('interrupts the board, then reboots it from the REPL', async () => {
         const { pico, transport, errors } = connected()
 
-        const rebooted = pico.rebootIntoBootloader()
+        const sent = pico.rebootIntoBootloader()
         await vi.advanceTimersByTimeAsync(0)
-        expect(transport.commands()).toEqual([COMMANDS.BOOTLOADER])
-
-        // The board rebooting drops the wire.
-        await pico.disconnect()
-
-        await expect(rebooted).resolves.toBe(true)
-        expect(rawText(transport)).toBe('')
-        expect(errors).toEqual([])
-    })
-
-    it('falls back to the REPL when the framed command changes nothing', async () => {
-        const { pico, transport, errors } = connected()
-
-        const rebooted = pico.rebootIntoBootloader()
-        await vi.advanceTimersByTimeAsync(1500)
         expect(rawText(transport)).toBe(COMMANDS.KEYBOARD_INTERRUPT)
 
         // Nothing else until the REPL has had time to come up.
         await vi.advanceTimersByTimeAsync(299)
         expect(rawText(transport)).toBe(COMMANDS.KEYBOARD_INTERRUPT)
         await vi.advanceTimersByTimeAsync(1)
+
+        await expect(sent).resolves.toBe(true)
         expect(rawText(transport)).toBe(
-            `${COMMANDS.KEYBOARD_INTERRUPT}import machine\rmachine.bootloader()\r`,
+            `${COMMANDS.KEYBOARD_INTERRUPT}${COMMANDS.LEAVE_RAW_REPL}import machine\rmachine.bootloader()\r`,
         )
-
-        await pico.disconnect()
-
-        await expect(rebooted).resolves.toBe(true)
+        expect(transport.commands()).toEqual([])
         expect(errors).toEqual([])
     })
 
-    it('reports failure quietly when neither route reboots the board', async () => {
-        const { pico, errors } = connected()
-
-        const rebooted = pico.rebootIntoBootloader()
-        await vi.advanceTimersByTimeAsync(1500 + 300 + 3000)
-
-        await expect(rebooted).resolves.toBe(false)
-        expect(errors).toEqual([])
-    })
-
-    it('stays quiet when the framed write itself fails', async () => {
+    it('reports a failed write quietly', async () => {
         const { pico, transport, errors } = connected()
         transport.failWrites = true
 
-        const rebooted = pico.rebootIntoBootloader()
-        await vi.advanceTimersByTimeAsync(1500 + 300 + 3000)
+        const sent = pico.rebootIntoBootloader()
+        await vi.advanceTimersByTimeAsync(300)
 
-        await expect(rebooted).resolves.toBe(false)
+        await expect(sent).resolves.toBe(false)
         expect(errors).toEqual([])
     })
 
-    it('leaves bootloaderMode reporting the failure itself', async () => {
-        const { pico, errors } = connected()
+    it('reports no connection quietly', async () => {
+        const pico = new Pico()
 
-        const done = pico.bootloaderMode()
-        await vi.advanceTimersByTimeAsync(1500 + 300 + 3000)
-        await done
-
-        expect(errors).toEqual([
-            'Ro/Box did not reboot into bootloader mode. Try again, or follow the manual steps below.',
-        ])
+        await expect(pico.rebootIntoBootloader()).resolves.toBe(false)
     })
 })
 
@@ -348,17 +316,8 @@ describe('a firmware check that fails', () => {
         vi.useRealTimers()
     })
 
-    function watchBootloader(pico: Pico): () => boolean {
-        let entered = false
-        pico.on('bootloaderEntered', () => {
-            entered = true
-        })
-        return () => entered
-    }
-
     it('reports an out-of-date board without rebooting it', async () => {
         const { pico, transport, errors } = connected()
-        const entered = watchBootloader(pico)
 
         await pico.connect({} as never)
         transport.reply('firmware', '2.2.0+proto2')
@@ -366,7 +325,6 @@ describe('a firmware check that fails', () => {
 
         expect(transport.commands()).toEqual([COMMANDS.FIRMWARE_CHECK])
         expect(transport.written).toHaveLength(1)
-        expect(entered()).toBe(false)
         expect(errors).toHaveLength(1)
         expect(errors[0]).toContain('2.2.0')
         expect(pico.getState().firmwareStatus).toBe(FirmwareStatus.OUT_OF_DATE)
@@ -374,14 +332,12 @@ describe('a firmware check that fails', () => {
 
     it('reports a silent board without rebooting it', async () => {
         const { pico, transport, errors } = connected()
-        const entered = watchBootloader(pico)
 
         await pico.connect({} as never)
         await vi.advanceTimersByTimeAsync(10_000)
 
         expect(transport.commands()).toEqual([COMMANDS.FIRMWARE_CHECK])
         expect(transport.written).toHaveLength(1)
-        expect(entered()).toBe(false)
         expect(errors).toHaveLength(1)
         expect(pico.getState().firmwareStatus).toBe(FirmwareStatus.NO_RESPONSE)
     })
