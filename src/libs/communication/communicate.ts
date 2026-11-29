@@ -49,6 +49,9 @@ type PicoEventHandler = (data: unknown) => void
 const FIRMWARE_CHECK_TIMEOUT_MS = 2500
 const PROGRAM_VERIFY_TIMEOUT_MS = 2500
 
+/** Longest the goodbye to the board may take; to a board that has already gone, it never finishes. */
+const RELEASE_TIMEOUT_MS = 1000
+
 /**
  * How long each bootloader-entry attempt waits for the wire to drop. Framed
  * boards act on `BOOTLOADER` at once, so that attempt is short; the REPL
@@ -177,6 +180,14 @@ export class Pico {
     // Public getters for state
     getState(): PicoState {
         return { ...this.state }
+    }
+
+    /** True while a USB port is open, whatever `connectionStatus` says (e.g. after a failed firmware check). */
+    hasOpenUsbPort(): boolean {
+        return (
+            this.communication instanceof USBCommunication &&
+            this.communication.isOpen()
+        )
     }
 
     isConnected(): boolean {
@@ -313,9 +324,12 @@ export class Pico {
 
         if (!this.communication) return
 
+        const status = this.state.connectionStatus
+        // A failed firmware check reports DISCONNECTED with the USB port still
+        // open; that port still has to be torn down when the board goes.
         if (
-            this.state.connectionStatus === ConnectionStatus.DISCONNECTING ||
-            this.state.connectionStatus === ConnectionStatus.DISCONNECTED
+            status === ConnectionStatus.DISCONNECTING ||
+            (status === ConnectionStatus.DISCONNECTED && !this.hasOpenUsbPort())
         ) {
             return
         }
@@ -328,6 +342,8 @@ export class Pico {
         // the same device, rather than just sitting at DISCONNECTED.
         const reconnectAfterRename = this.awaitingRenameReconnect
         this.awaitingRenameReconnect = false
+        // Before any await: a check left running would report "did not respond" later.
+        this.clearFirmwareCheck()
 
         try {
             await this.releaseBoard()
@@ -336,7 +352,6 @@ export class Pico {
             this.firmwareConfirmed = false
             this.calibrationCommandPending = false
             this.colorModePending = false
-            this.clearFirmwareCheck()
 
             await this.communication.disconnect()
         } catch (error) {
@@ -380,6 +395,8 @@ export class Pico {
             )
 
             if (!usable) {
+                // Answered, if not well: its timeout mustn't later say "did not respond".
+                this.clearFirmwareCheck()
                 this.updateState({
                     firmwareStatus: FirmwareStatus.OUT_OF_DATE,
                     connectionStatus: ConnectionStatus.DISCONNECTED,
@@ -485,9 +502,16 @@ export class Pico {
         }
     }
 
-    /** Tell the board this client is done. Safe on every teardown path. */
+    /**
+     * Tell the board this client is done. Safe on every teardown path, and
+     * bounded: to a board that has already gone, the write can hang forever.
+     */
     private async releaseBoard(): Promise<void> {
-        await this.communication?.release()
+        if (!this.communication) return
+        await Promise.race([
+            this.communication.release(),
+            delay(RELEASE_TIMEOUT_MS),
+        ])
     }
 
     /** True while the firmware check is still waiting for its answer. */
