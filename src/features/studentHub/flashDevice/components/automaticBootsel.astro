@@ -13,9 +13,7 @@ import Button from '@/components/button';
 </div>
 <script>
     import { pico } from "@/libs/communication/communicate";
-    import type { PicoState } from "src/types/communication";
-    import { ConnectionStatus, FirmwareStatus } from "src/types/communication";
-    import { dispatchFlashAdvance, setButtonBusy, type Stage } from "../stage";
+    import { dispatchFlashAdvance, setButtonBusy } from "../stage";
     import { toast } from "@/libs/ui/toast";
 
     // Astro includes this script once however many instances render, so wire up each one.
@@ -23,106 +21,44 @@ import Button from '@/components/button';
         const connectButton = root.querySelector<HTMLButtonElement>("#flash-connect");
         if (!connectButton) throw new Error("Automatic bootsel elements not found");
 
-        // BOOTSEL needs a wired connection, so flashing is USB-only. Without
-        // Web Serial there's nothing to reboot it with, so the whole option
-        // goes and the manual steps below are the only path.
-        const supportsUsb = "serial" in navigator;
-        if (!supportsUsb) {
+        // BOOTSEL needs a wired connection. Without Web Serial the manual steps are the only path.
+        if (!("serial" in navigator)) {
             root.classList.add("hidden");
             return;
         }
 
-        // Everything below only acts while this stage shows in an open dialog,
-        // so a closed one never reboots whatever the page connects to.
-        // (`flashDevice.astro` mutes pico's own toasts while open: this flow
-        // toasts its errors with a pointer to the manual steps.)
         const dialog = root.closest("dialog");
         const ownStage = root.closest<HTMLElement>(".stageFlowStage");
         const isActive = () => !!dialog?.open && !ownStage?.classList.contains("hidden");
 
-        // Set while this flow's own reboot is in flight, so the failed-check
-        // error that arrives alongside it doesn't read as a failure.
-        let rebooting = false;
-        let hasTriggeredReboot = false;
+        const failed = (message: string) =>
+            toast.danger({ title: "Couldn't Reach Your Ro/Box", message: `${message} You can try again, or do it by hand below.` });
 
-        // Whether this click's firmware check has started. The status left by
-        // an earlier attempt (e.g. OUT_OF_DATE) mustn't trigger a reboot early.
-        let checkStarted = false;
-
-        /** Reboots whatever the check found: up to date, out of date or silent. */
-        async function reboot() {
-            hasTriggeredReboot = true;
-            rebooting = true;
-            setButtonBusy(connectButton!, true);
-            const rebooted = await pico.rebootIntoBootloader();
-            rebooting = false;
-            if (!isActive()) return;
-
-            if (rebooted) {
-                dispatchFlashAdvance(root, "flash");
-                return;
+        // Open USB port: reboot through it. Otherwise (Bluetooth or nothing):
+        // switch to USB, pick the port, wait for it to open, then reboot.
+        // No waiting for proof: Step 2 only accepts the update-mode drive.
+        async function rebootViaUsb() {
+            if (!pico.hasOpenUsbPort()) {
+                if (pico.getState().communicationMethod !== "USB") await pico.setCommunicationMethod("USB");
+                try {
+                    await pico.request();
+                } catch {
+                    return; // Picker cancelled.
+                }
+                if (!pico.hasOpenUsbPort()) return failed("We couldn't open the USB port.");
             }
 
-            hasTriggeredReboot = false;
-            setButtonBusy(connectButton!, false);
-            toast.danger({
-                title: "Couldn't Reboot Automatically",
-                message: "Your Ro/Box didn't restart in update mode. You can try again, or do it by hand below.",
-            });
+            if (!(await pico.rebootIntoBootloader())) return failed("We couldn't send the restart over USB.");
+            if (isActive()) dispatchFlashAdvance(root, "flash");
         }
 
-        function updateUI(state: PicoState) {
-            const hasMethod = state.communicationMethod !== null;
-            const connecting = state.connectionStatus === ConnectionStatus.CONNECTING;
-            if (state.firmwareStatus === FirmwareStatus.CHECKING) checkStarted = true;
-
-            const checkSettled =
-                state.connectionStatus === ConnectionStatus.CONNECTED ||
-                state.firmwareStatus === FirmwareStatus.OUT_OF_DATE ||
-                state.firmwareStatus === FirmwareStatus.NO_RESPONSE;
-            if (checkStarted && checkSettled && !hasTriggeredReboot && isActive()) {
-                void reboot();
+        connectButton.addEventListener("click", async () => {
+            setButtonBusy(connectButton, true);
+            try {
+                await rebootViaUsb();
+            } finally {
+                setButtonBusy(connectButton, false);
             }
-
-            connectButton!.classList.toggle("hidden", !hasMethod);
-            setButtonBusy(connectButton!, connecting || hasTriggeredReboot);
-        }
-
-        // Registered first, so the listener picks up whatever the calls below change.
-        pico.on("stateChange", updateUI);
-        updateUI(pico.getState());
-
-        /** "Update Another Ro/Box" returns here without a reload, so arm a fresh connection each time. */
-        async function armForBootloaderStage() {
-            hasTriggeredReboot = false;
-            checkStarted = false;
-
-            await pico.setCommunicationMethod("USB");
-        }
-
-        const flashDeviceRoot = root.closest<HTMLDivElement>(".flashDevice");
-        if (!flashDeviceRoot) throw new Error("Automatic bootsel must be nested inside .flashDevice");
-        flashDeviceRoot.addEventListener("flashdevice:stage-changed", (event) => {
-            if ((event as CustomEvent<{ stage: Stage }>).detail.stage !== "bootloader") return;
-            if (dialog?.open) void armForBootloaderStage();
-        });
-
-        // Connection failures: the port wouldn't open, or the board refused
-        // the check. A too-old or silent board isn't one - it gets rebooted.
-        pico.on("error", (data) => {
-            if (!isActive() || rebooting) return;
-            hasTriggeredReboot = false;
-            setButtonBusy(connectButton!, false);
-            toast.danger({
-                title: "Couldn't Connect Automatically",
-                message: `${data.message} You can try again, or do it by hand below.`,
-            });
-        });
-
-        connectButton.addEventListener("click", () => {
-            hasTriggeredReboot = false;
-            checkStarted = false;
-            pico.request();
         });
     });
 </script>

@@ -596,9 +596,10 @@ export class Pico {
         void this.communication?.write(COMMANDS.RESTART)
     }
 
-    request(): void {
+    /** Resolves once the picked port is connected (or failed); rejects if the picker is cancelled. */
+    request(): Promise<void> {
         this.updateState({ connectionStatus: ConnectionStatus.CONNECTING })
-        this.communication?.request()
+        return this.communication?.request() ?? Promise.resolve()
     }
 
     /** Calibrates one colour against a swatch. Independent per colour, but do white/black first. */
