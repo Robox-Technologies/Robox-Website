@@ -288,6 +288,16 @@ export class Pico {
         this.updateState({ connectionStatus: ConnectionStatus.CONNECTING })
 
         try {
+            // A failed firmware check keeps the USB port open (the flash flow
+            // reboots over it); a fresh connect has to close it, or `open()`
+            // fails as if another app held the port.
+            if (this.hasOpenUsbPort()) {
+                this.clearFirmwareCheck()
+                this.responded = false
+                this.firmwareConfirmed = false
+                await communication.disconnect()
+            }
+
             await communication.connect(port)
 
             this.firmwareCheck()
