@@ -37,7 +37,7 @@ export type Product = {
     kind: ProductKind
     /**
      * The add-ons this product offers, by `internalName` (the key the cart
-     * uses), from its `addons` metadata. One add-on per robot: a bundle offers
+     * uses), from its `addons` metadata. One add-on per product: a bundle offers
      * as many as its `combo` holds.
      */
     addons: string[]
