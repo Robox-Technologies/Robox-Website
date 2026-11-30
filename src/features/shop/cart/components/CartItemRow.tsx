@@ -68,7 +68,6 @@ export default function CartItemRow({
                                         : nextValue
                                 onInputChange(resolvedValue)
                             }}
-                            submitToCart={false}
                         />
                     </div>
                 </div>

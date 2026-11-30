@@ -12,12 +12,17 @@ import AddQuantity from './AddQuantity'
 import { formatPrice } from '@/utils/formatPrice'
 import Button from '@/components/button'
 import type { ImageMetadata } from 'astro'
+import { addToCart } from '@/state/cartActions'
+import { toast } from '@/libs/ui/toast'
 
 export default function ProductCartModal({
     product,
+    products,
     image,
 }: {
     product: Product
+    /** The whole catalog, which adding to the cart checks add-on rules against. */
+    products: Product[]
     image: ImageMetadata
 }) {
     const [quantity, setQuantity] = useState(1)
@@ -31,6 +36,7 @@ export default function ProductCartModal({
                     setQuantity={setQuantity}
                     setIsOpen={setIsOpen}
                     product={product}
+                    products={products}
                 />
             )}
         >
@@ -42,10 +48,10 @@ export default function ProductCartModal({
                 <h2 className="mb-0! text-2xl! font-bold">Added to Cart</h2>
             </DialogHeader>
             {/*
-              * The image is a thumbnail rather than half the dialog: at half
-              * width it squeezed the text column down to a few characters per
-              * line on a phone.
-              */}
+             * The image is a thumbnail rather than half the dialog: at half
+             * width it squeezed the text column down to a few characters per
+             * line on a phone.
+             */}
             <DialogBody className="flex flex-row items-center gap-4 p-4">
                 <img
                     src={image.src}
@@ -89,20 +95,29 @@ function OpenElement({
     setQuantity,
     setIsOpen,
     product,
+    products,
 }: {
     quantity: number
     setQuantity: Dispatch<SetStateAction<number>>
     setIsOpen: Dispatch<SetStateAction<boolean>>
     product: Product
+    products: Product[]
 }) {
+    const onSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+        e.preventDefault()
+        addToCart(product.internalName, quantity, products)
+        toast.success({
+            title: 'Added to Cart',
+            message: `Added ${quantity} item${quantity === 1 ? '' : 's'} to your cart.`,
+            durationMs: 3500,
+        })
+    }
+
     return (
         <div className="flex flex-col gap-4">
-            <AddQuantity
-                quantity={quantity}
-                setQuantity={setQuantity}
-                data-product-id={product.internalName}
-                id="add-to-cart"
-            />
+            <form id="add-to-cart" onSubmit={onSubmit}>
+                <AddQuantity quantity={quantity} setQuantity={setQuantity} />
+            </form>
             <AddToCartButton
                 type="submit"
                 form="add-to-cart"

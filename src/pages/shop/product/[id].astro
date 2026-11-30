@@ -138,7 +138,7 @@ const metaDescription = toDescription(
                 </p>
                 <p class={`${statusText.color} my-0`}>{statusText.text}</p>
                 <div class="flex flex-col gap-4 w-50 mt-8">
-                    <ProductCartModal product={product} image={images[0].src} client:only="react" />
+                    <ProductCartModal product={product} products={products} image={images[0].src} client:only="react" />
                 </div>
             </div>
         </div>
