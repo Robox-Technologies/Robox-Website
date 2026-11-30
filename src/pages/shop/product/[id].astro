@@ -12,9 +12,13 @@ import { toDescription } from '@/data/seo'
 
 export const getStaticPaths = (async () => {
     const products = await getAllProducts()
-    return products.map((product) => ({
-        params: { id: product.internalName },
-    }))
+    // Add-ons have no page: they carry no photos or description here, and
+    // can't be bought on their own.
+    return products
+        .filter((product) => product.kind === 'product')
+        .map((product) => ({
+            params: { id: product.internalName },
+        }))
 }) satisfies GetStaticPaths
 
 const { id } = Astro.params
