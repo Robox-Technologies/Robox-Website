@@ -29,6 +29,12 @@ export type Product = {
      */
     prices: Record<string, number>
     item_id: string
+    /**
+     * Whether this is something the shop sells on its own (`product`) or only
+     * alongside a product that offers it (`addon`). Add-ons get no shop card or
+     * product page.
+     */
+    kind: ProductKind
     status: ProductStatus
     weight: number
     /** How this product is packed, and what that implies for the parcel. */
@@ -42,6 +48,8 @@ export type Product = {
 }
 
 export type ProductStatus = 'available' | 'not-available' | 'preorder'
+
+export type ProductKind = 'product' | 'addon'
 
 /** Parcel dimensions in centimetres. */
 export type Packaging = {

@@ -9,6 +9,7 @@ import { isValidStatus } from 'src/types/guards/shop'
 import { readPriceDetails } from './readPrice.server'
 import { SHIPPING_PRODUCT_MARKER } from '@/features/shop/checkout/utils/shippingLineItem'
 import { readCombo, readPackaging } from './readPackaging.server'
+import { readKind } from './readCatalogMetadata.server'
 
 /**
  * Short enough that a price or availability change in the Stripe dashboard shows
@@ -101,6 +102,7 @@ async function readProduct(product: Stripe.Product): Promise<Product> {
         name: product.name,
         description: product.description ?? '',
         item_id: product.id,
+        kind: readKind(product),
         status,
         banner: await renderBanner(product.metadata.banner),
         ...priceDetails,
