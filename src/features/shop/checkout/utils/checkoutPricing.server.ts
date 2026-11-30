@@ -1,5 +1,6 @@
 import { getAllProducts } from '@/utils/server/stripe/getAllProducts.server'
 import type { CartItems } from '@/features/shop/cart/types/cart'
+import { findAddonExcess } from '@/features/shop/cart/utils/addons'
 import type { Product } from '@/types/shop'
 import {
     estimateFor,
@@ -97,7 +98,7 @@ async function resolveEntries(cart: CartLike): Promise<ResolvedEntry[]> {
         throw new Error('At least one product is required')
     }
 
-    return sanitized.map(({ productKey, quantity }) => {
+    const entries = sanitized.map(({ productKey, quantity }) => {
         const product =
             byInternalName.get(productKey) ?? byItemId.get(productKey)
 
@@ -118,6 +119,48 @@ async function resolveEntries(cart: CartLike): Promise<ResolvedEntry[]> {
             product,
         }
     })
+
+    assertAddonsAllowed(entries, allProducts)
+    return entries
+}
+
+/**
+ * Refuses a cart holding more of an add-on than its products allow, including
+ * an add-on with nothing to go with it. The cart clamps itself to the same rule
+ * (`findAddonExcess` is shared), so only a stale or hand-crafted request gets
+ * here - but this is the check that actually holds.
+ *
+ * Runs on the resolved entries rather than the raw request, so an add-on can't
+ * be smuggled past it under its Stripe id instead of its cart key.
+ */
+function assertAddonsAllowed(entries: ResolvedEntry[], catalog: Product[]) {
+    const cart: CartItems = {}
+    for (const { product, quantity } of entries) {
+        const key = product.internalName
+        cart[key] = { quantity: (cart[key]?.quantity ?? 0) + quantity }
+    }
+
+    const [excess] = findAddonExcess(cart, catalog)
+    if (!excess) return
+
+    const name =
+        catalog.find(({ internalName }) => internalName === excess.addon)
+            ?.name ?? excess.addon
+
+    if (excess.max === 0) {
+        const offeredBy = catalog
+            .filter((product) => product.addons.includes(excess.addon))
+            .map((product) => product.name)
+        throw new Error(
+            offeredBy.length > 0
+                ? `${name} can only be bought with ${offeredBy.join(' or ')}`
+                : `${name} can't be bought on its own`,
+        )
+    }
+
+    throw new Error(
+        `${name} x ${excess.quantity} exceeds the ${excess.max} allowed for this order`,
+    )
 }
 
 export async function calculateCheckoutTotals(

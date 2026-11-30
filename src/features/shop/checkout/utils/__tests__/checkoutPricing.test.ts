@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import type { Product } from '@/types/shop'
+
+const catalog: Product[] = []
+
+vi.mock('@/utils/server/stripe/getAllProducts.server', () => ({
+    getAllProducts: async () => catalog,
+}))
+
+const { resolveCartEntries } = await import('../checkoutPricing.server')
+
+function product(
+    internalName: string,
+    name: string,
+    overrides: Partial<Product> = {},
+): Product {
+    return {
+        name,
+        internalName,
+        description: '',
+        banner: '',
+        price: 1000,
+        currency: 'aud',
+        priceId: `price_${internalName}`,
+        prices: { aud: 1000 },
+        item_id: `prod_${internalName}`,
+        kind: 'product',
+        addons: [],
+        status: 'available',
+        weight: 200,
+        packaging: {
+            type: 'bag',
+            capacity: { small: 1, medium: 3, large: 10 },
+        },
+        combo: null,
+        ...overrides,
+    }
+}
+
+catalog.push(
+    product('toolbox', 'Toolbox', { kind: 'addon' }),
+    product('robox', 'Ro/Box', { addons: ['toolbox'] }),
+    product('robox-10-pack', 'Ro/Box 10-Pack', {
+        addons: ['toolbox'],
+        combo: { prod_robox: 10 },
+    }),
+    product('spares', 'Spares'),
+)
+
+function cart(lines: Record<string, number>) {
+    return Object.fromEntries(
+        Object.entries(lines).map(([key, quantity]) => [key, { quantity }]),
+    )
+}
+
+describe('resolveCartEntries add-on rules', () => {
+    it('accepts add-ons within what the cart allows', async () => {
+        const entries = await resolveCartEntries(
+            cart({ robox: 2, 'robox-10-pack': 1, toolbox: 12 }),
+        )
+        expect(entries.map((entry) => entry.quantity)).toEqual([2, 1, 12])
+    })
+
+    it('refuses more of an add-on than the cart allows', async () => {
+        await expect(
+            resolveCartEntries(cart({ robox: 3, toolbox: 5 })),
+        ).rejects.toThrow('Toolbox x 5 exceeds the 3 allowed for this order')
+    })
+
+    it('refuses an add-on on its own, naming what it can be bought with', async () => {
+        await expect(
+            resolveCartEntries(cart({ spares: 1, toolbox: 1 })),
+        ).rejects.toThrow(
+            'Toolbox can only be bought with Ro/Box or Ro/Box 10-Pack',
+        )
+    })
+
+    it('counts an add-on sent under both its cart key and its Stripe id', async () => {
+        await expect(
+            resolveCartEntries(cart({ robox: 1, toolbox: 1, prod_toolbox: 1 })),
+        ).rejects.toThrow('Toolbox x 2 exceeds the 1 allowed for this order')
+    })
+
+    it('leaves carts without add-ons alone', async () => {
+        const entries = await resolveCartEntries(cart({ robox: 50, spares: 3 }))
+        expect(entries).toHaveLength(2)
+    })
+})
