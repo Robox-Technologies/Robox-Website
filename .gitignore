@@ -26,3 +26,5 @@ pnpm-debug.log*
 
 .vscode/
 main.py
+# Plans and reviews (not lasting docs)
+handoffs/
