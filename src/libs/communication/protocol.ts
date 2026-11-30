@@ -14,12 +14,12 @@ export const COMMANDS = {
     STOP_MOTORS: 'stop_motors',
     /**
      * Ctrl-C, sent raw (not frame-encoded): the MicroPython REPL's interrupt
-     * keystroke. A board whose firmware fails the check doesn't understand
-     * COMMAND frames at all, so `BOOTLOADER` can't reach it - this drops it
-     * out of whatever it's running and back to the REPL, ready for the
-     * `import machine` / `machine.bootloader()` fallback that follows.
+     * keystroke. Drops any firmware, framed or not, out of whatever it's
+     * running and into the REPL, ready for `machine.bootloader()`.
      */
     KEYBOARD_INTERRUPT: '\x03\n',
+    /** Ctrl-C, Ctrl-B, Ctrl-C: back to the normal REPL on an empty line, from raw REPL or a half-typed line. */
+    LEAVE_RAW_REPL: '\x03\x02\x03',
 } as const
 
 /** Builds the checksum probe used to reuse a program already on the board. */

@@ -58,7 +58,9 @@ export function createStageFlow<S extends string>(
     }
 
     function showStage(stage: S, animate = true) {
-        if (!animate) {
+        // A hidden flow (e.g. inside a closed dialog) never fires `transitionend`,
+        // so animating there would leave a stale fixed height behind.
+        if (!animate || stagesWrapper!.offsetParent === null) {
             stageElements.forEach((el) => {
                 const active = el.dataset.stage === stage
                 el.classList.toggle('hidden', !active)
@@ -90,6 +92,10 @@ export function createStageFlow<S extends string>(
             (el) => el.dataset.stage === stage,
         )
         const toHeight = activeStage?.scrollHeight ?? fromHeight
+        if (toHeight === fromHeight) {
+            stagesWrapper!.style.height = ''
+            return
+        }
         stagesWrapper!.style.height = `${toHeight}px`
         stagesWrapper!.addEventListener(
             'transitionend',

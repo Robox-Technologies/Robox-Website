@@ -49,8 +49,14 @@ type PicoEventHandler = (data: unknown) => void
 const FIRMWARE_CHECK_TIMEOUT_MS = 2500
 const PROGRAM_VERIFY_TIMEOUT_MS = 2500
 
-/** How long to wait for the wire to actually drop before giving up on a bootloader-entry attempt. */
-const BOOTLOADER_CONFIRM_TIMEOUT_MS = 3000
+/** Longest the goodbye to the board may take; to a board that has already gone, it never finishes. */
+const RELEASE_TIMEOUT_MS = 1000
+
+/** Longest the reboot lines may take to send, REPL pause included. */
+const REBOOT_SEND_TIMEOUT_MS = 2000
+
+/** Ctrl-C drops a running program into the REPL; lines sent before it is listening are lost. */
+const REPL_READY_DELAY_MS = 300
 /**
  * How long to wait for the board's "renaming" ack - sent immediately, before
  * the AT09 module does anything disruptive, so this only needs to cover
@@ -85,15 +91,6 @@ export class Pico {
     private responded: boolean = false
     private firmwareConfirmed: boolean = false
     private toastsEnabled: boolean = true
-
-    /**
-     * Set while `awaitBootloaderReboot` is waiting to see whether the board
-     * actually rebooted. `disconnect()` resolves it - the wire dropping is
-     * the only real proof bootsel engaged, since a board that silently
-     * ignored the attempt (framed `BOOTLOADER` or the legacy REPL fallback
-     * alike) looks identical up to this point.
-     */
-    private bootloaderRebootConfirmed: (() => void) | null = null
 
     /** Protocol the board speaks. 1 is the unframed legacy path. */
     private protocolVersion: number = 1
@@ -169,6 +166,14 @@ export class Pico {
     // Public getters for state
     getState(): PicoState {
         return { ...this.state }
+    }
+
+    /** True while a USB port is open, whatever `connectionStatus` says (e.g. after a failed firmware check). */
+    hasOpenUsbPort(): boolean {
+        return (
+            this.communication instanceof USBCommunication &&
+            this.communication.isOpen()
+        )
     }
 
     isConnected(): boolean {
@@ -294,20 +299,17 @@ export class Pico {
 
     /** Guarded, because USB re-enumeration and flaky BLE report the same disconnect repeatedly. */
     async disconnect(): Promise<void> {
-        // Fires even though `connectionStatus` is already DISCONNECTED by the
-        // time a legacy-bootloader reboot actually drops the wire - that
-        // early return below would otherwise swallow the one signal that
-        // proves the reboot happened.
-        this.bootloaderRebootConfirmed?.()
-        this.bootloaderRebootConfirmed = null
         this.uploadVerified = false
         this.verifiedProgram = null
 
         if (!this.communication) return
 
+        const status = this.state.connectionStatus
+        // A failed firmware check reports DISCONNECTED with the USB port still
+        // open; that port still has to be torn down when the board goes.
         if (
-            this.state.connectionStatus === ConnectionStatus.DISCONNECTING ||
-            this.state.connectionStatus === ConnectionStatus.DISCONNECTED
+            status === ConnectionStatus.DISCONNECTING ||
+            (status === ConnectionStatus.DISCONNECTED && !this.hasOpenUsbPort())
         ) {
             return
         }
@@ -320,6 +322,8 @@ export class Pico {
         // the same device, rather than just sitting at DISCONNECTED.
         const reconnectAfterRename = this.awaitingRenameReconnect
         this.awaitingRenameReconnect = false
+        // Before any await: a check left running would report "did not respond" later.
+        this.clearFirmwareCheck()
 
         try {
             await this.releaseBoard()
@@ -328,7 +332,6 @@ export class Pico {
             this.firmwareConfirmed = false
             this.calibrationCommandPending = false
             this.colorModePending = false
-            this.clearFirmwareCheck()
 
             await this.communication.disconnect()
         } catch (error) {
@@ -372,14 +375,16 @@ export class Pico {
             )
 
             if (!usable) {
+                // Answered, if not well: its timeout mustn't later say "did not respond".
+                this.clearFirmwareCheck()
                 this.updateState({
                     firmwareStatus: FirmwareStatus.OUT_OF_DATE,
                     connectionStatus: ConnectionStatus.DISCONNECTED,
                     firmwareVersion: version,
                 })
-                void this.recoverViaLegacyBootloader(
-                    `This Ro/Box is running firmware ${version}, and ${MINIMUM_FIRMWARE_VERSION} or newer is required. Please update it before uploading.`,
-                )
+                this.emit('error', {
+                    message: `This Ro/Box is running firmware ${version}, and ${MINIMUM_FIRMWARE_VERSION} or newer is required. Please update it before uploading.`,
+                })
                 return
             }
 
@@ -477,9 +482,16 @@ export class Pico {
         }
     }
 
-    /** Tell the board this client is done. Safe on every teardown path. */
+    /**
+     * Tell the board this client is done. Safe on every teardown path, and
+     * bounded: to a board that has already gone, the write can hang forever.
+     */
     private async releaseBoard(): Promise<void> {
-        await this.communication?.release()
+        if (!this.communication) return
+        await Promise.race([
+            this.communication.release(),
+            delay(RELEASE_TIMEOUT_MS),
+        ])
     }
 
     /** True while the firmware check is still waiting for its answer. */
@@ -522,7 +534,7 @@ export class Pico {
                     connectionStatus: ConnectionStatus.DISCONNECTED,
                     firmwareStatus: FirmwareStatus.OUT_OF_DATE,
                 })
-                void this.recoverViaLegacyBootloader(message)
+                this.emit('error', { message })
             } else {
                 const message =
                     'Ro/Box did not respond to the firmware check! Please try disconnecting and reconnecting it. If this issue persists, try reflashing the Ro/Box.'
@@ -530,75 +542,41 @@ export class Pico {
                     connectionStatus: ConnectionStatus.DISCONNECTED,
                     firmwareStatus: FirmwareStatus.NO_RESPONSE,
                 })
-                void this.recoverViaLegacyBootloader(message)
+                this.emit('error', { message })
             }
         }, FIRMWARE_CHECK_TIMEOUT_MS)
     }
 
     /**
-     * A failed firmware check only warrants the original failure message if
-     * the legacy bootloader fallback couldn't get the board into bootloader
-     * mode either - if it worked, the board is already rebooting to update
-     * mode and there's nothing left for the student to act on.
-     */
-    private async recoverViaLegacyBootloader(
-        failureMessage: string,
-    ): Promise<void> {
-        const rebooted = await this.tryLegacyBootloaderFallback()
-        if (rebooted) {
-            this.emit('bootloaderEntered', {})
-            return
-        }
-        this.emit('error', { message: failureMessage })
-    }
-
-    /**
-     * Races `disconnect()` confirming a bootloader-entry attempt actually
-     * rebooted the board against a timeout. Set up before the write that
-     * might trigger it - a board fast enough to reboot before this is
-     * listening would otherwise have its confirmation dropped on the floor.
-     */
-    private awaitBootloaderReboot(): Promise<boolean> {
-        const confirmed = new Promise<boolean>((resolve) => {
-            this.bootloaderRebootConfirmed = () => resolve(true)
-        })
-
-        const timedOut = new Promise<boolean>((resolve) => {
-            setTimeout(() => resolve(false), BOOTLOADER_CONFIRM_TIMEOUT_MS)
-        })
-
-        return Promise.race([confirmed, timedOut]).finally(() => {
-            this.bootloaderRebootConfirmed = null
-        })
-    }
-
-    /**
-     * Boards this build can't talk to won't understand the framed
-     * `BOOTLOADER` command either, so a failed firmware check is their only
-     * route into bootloader mode: interrupt whatever they're running and
-     * drop into the REPL by hand, the way the pre-framed-protocol client
-     * used to.
+     * Reboots the board into bootloader mode over the REPL: Ctrl-C drops it
+     * out of whatever it's running, whatever its firmware, then
+     * `machine.bootloader()`. USB only - Bluetooth doesn't reach the REPL.
      *
-     * Whether this actually worked can't be read off the writes themselves -
-     * `machine.bootloader()` reboots the board asynchronously, so every write
-     * up to and including it can succeed on a board that never reboots at
-     * all (e.g. one stuck somewhere the REPL can't hear Ctrl-C). The wire
-     * itself dropping, via `awaitBootloaderReboot`, is the only real proof.
+     * Resolves whether the lines were sent, not whether the board rebooted:
+     * the drive appearing is the proof, and the flash step checks for it.
+     * Quiet: callers decide what to report.
      */
-    private async tryLegacyBootloaderFallback(): Promise<boolean> {
-        if (!(this.communication instanceof BaseTransport)) return false
+    async rebootIntoBootloader(): Promise<boolean> {
+        const communication = this.communication
+        if (!communication) return false
 
-        const confirmation = this.awaitBootloaderReboot()
-
-        try {
-            await this.communication.writeRaw(COMMANDS.KEYBOARD_INTERRUPT)
-            await this.communication.writeRaw('import machine\r')
-            await this.communication.writeRaw('machine.bootloader()\r')
-        } catch {
-            // A write failing here usually means the reboot already dropped the link.
+        const send = async () => {
+            await communication.writeRaw(COMMANDS.KEYBOARD_INTERRUPT)
+            await delay(REPL_READY_DELAY_MS)
+            // A frame still unread when Ctrl-C lands reaches the REPL, and its
+            // SOH byte is Ctrl-A: raw REPL, which never runs lines. Ctrl-B
+            // leaves it; the Ctrl-Cs either side clear any half-typed line.
+            await communication.writeRaw(COMMANDS.LEAVE_RAW_REPL)
+            await communication.writeRaw('import machine\r')
+            await communication.writeRaw('machine.bootloader()\r')
+            return true
         }
 
-        return confirmation
+        // Bounded: writes to a board that has already gone can hang forever.
+        return Promise.race([
+            send().catch(() => false),
+            delay(REBOOT_SEND_TIMEOUT_MS).then(() => false),
+        ])
     }
 
     write(command: string | string[]): void {
@@ -618,30 +596,10 @@ export class Pico {
         void this.communication?.write(COMMANDS.RESTART)
     }
 
-    /**
-     * Reboots into bootloader mode and confirms it actually happened before
-     * telling the caller anything - a `write()` resolving only means the
-     * board received the command, not that it acted on it. Emits
-     * `bootloaderEntered` once `disconnect()` proves the reboot went
-     * through, or `error` if it didn't - there is no other way to find out.
-     */
-    async bootloaderMode(): Promise<void> {
-        const confirmation = this.awaitBootloaderReboot()
-        void this.communication?.write(COMMANDS.BOOTLOADER)
-
-        if (await confirmation) {
-            this.emit('bootloaderEntered', {})
-        } else {
-            this.emit('error', {
-                message:
-                    'Ro/Box did not reboot into bootloader mode. Try again, or follow the manual steps below.',
-            })
-        }
-    }
-
-    request(): void {
+    /** Resolves once the picked port is connected (or failed); rejects if the picker is cancelled. */
+    request(): Promise<void> {
         this.updateState({ connectionStatus: ConnectionStatus.CONNECTING })
-        this.communication?.request()
+        return this.communication?.request() ?? Promise.resolve()
     }
 
     /** Calibrates one colour against a swatch. Independent per colour, but do white/black first. */
@@ -818,7 +776,7 @@ export class Pico {
      * Test-drives the whole robot at a fixed speed in one direction, through
      * the board's normal `Motors.run_motors` pipeline - so it reflects
      * whatever bias/reverse/swap is currently set. A direct action like
-     * `restart()` or `bootloaderMode()`, not a calibration value: no reply,
+     * `restart()`, not a calibration value: no reply,
      * so no `calibrationCommandPending` guard either.
      */
     testDrive(direction: TestDriveDirection): void {

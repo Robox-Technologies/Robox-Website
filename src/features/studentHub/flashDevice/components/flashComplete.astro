@@ -1,19 +1,14 @@
 ---
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck } from '@fortawesome/free-solid-svg-icons';
-import Button from '@/components/button';
+import { faCheck } from '@fortawesome/free-solid-svg-icons';
 ---
-<div class="flashComplete flex flex-col items-start gap-4">
-    <div class="flex items-center gap-3">
-        <FontAwesomeIcon icon={faCircleCheck} className="text-2xl text-green" />
-        <h2 class="text-xl font-bold text-black">Ro/Box successfully flashed!</h2>
+<div class="flashComplete flex flex-col items-center gap-4 py-2 text-center">
+    <div class="flex size-16 items-center justify-center rounded-full bg-green text-3xl text-white" aria-hidden="true">
+        <FontAwesomeIcon icon={faCheck} />
     </div>
-    <p class="flashCompleteHint text-gray-800">
-        Unplug your Ro/Box and plug it back in, then connect to it as usual.
-    </p>
-    <div class="flex gap-4">
-        <Button id="flash-done-close" className="bg-green">Close</Button>
-        <Button id="flash-again" className="bg-gray-500">Flash Another Device</Button>
+    <div class="flex flex-col gap-1">
+        <h2 class="text-2xl font-bold text-black">Your Ro/Box is up to date!</h2>
+        <p class="text-gray-800">Unplug it, plug it back in, then connect as usual.</p>
     </div>
 </div>
 <script>
@@ -21,14 +16,9 @@ import Button from '@/components/button';
 
     // Astro includes this script once however many instances render, so wire up each one.
     document.querySelectorAll<HTMLDivElement>(".flashComplete").forEach((root) => {
-        const again = root.querySelector<HTMLButtonElement>("#flash-again");
-        const close = root.querySelector<HTMLButtonElement>("#flash-done-close");
-        const hint = root.querySelector<HTMLParagraphElement>(".flashCompleteHint");
-        if (!again || !close || !hint) throw new Error("Flash complete elements not found");
-
-        close.addEventListener("click", () => root.closest("dialog")?.close());
-
-        again.addEventListener("click", () => {
+        // The buttons live in the dialog footer (flashDevice.astro).
+        const dialog = root.closest("dialog");
+        dialog?.querySelector("#flash-again")?.addEventListener("click", () => {
             dispatchFlashAdvance(root, "bootloader");
         });
     });
