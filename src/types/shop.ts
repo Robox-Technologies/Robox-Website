@@ -35,6 +35,12 @@ export type Product = {
      * product page.
      */
     kind: ProductKind
+    /**
+     * The add-ons this product offers, by `internalName` (the key the cart
+     * uses), from its `addons` metadata. One add-on per robot: a bundle offers
+     * as many as its `combo` holds.
+     */
+    addons: string[]
     status: ProductStatus
     weight: number
     /** How this product is packed, and what that implies for the parcel. */

@@ -30,6 +30,7 @@ function baseProduct(id: string, overrides: Partial<Product> = {}): Product {
         prices: { aud: 1000 },
         item_id: id,
         kind: 'product',
+        addons: [],
         status: 'available',
         weight: 200,
         packaging: {
