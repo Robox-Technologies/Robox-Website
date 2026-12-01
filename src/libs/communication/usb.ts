@@ -59,8 +59,13 @@ export class USBCommunication extends BaseTransport {
 
             // Still ours, so not ended by `disconnect()`: the board went away
             // (e.g. rebooted into BOOTSEL). Chrome doesn't always fire the
-            // serial `disconnect` event for that, so this is the signal.
-            if (this.currentReader === reader && !this.destroyed) {
+            // serial `disconnect` event for that, so this is the signal. Not
+            // during a restart, which can bounce the port (see `handleUnplug`).
+            if (
+                this.currentReader === reader &&
+                !this.destroyed &&
+                !this.parent.getState().isRestarting
+            ) {
                 void this.parent.disconnect()
             }
         }
