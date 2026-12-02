@@ -50,22 +50,30 @@ function notifyAddonExcess(excess: AddonExcess[], products: Product[]) {
     }
 }
 
+/**
+ * Adds every line in one write, so a product and the add-ons chosen with it
+ * are checked against the add-on rules together: the add-ons count the
+ * product being added, and anything already in the cart.
+ */
 export function addToCart(
-    productId: string,
-    quantity: number,
+    lines: { productId: string; quantity: number }[],
     products: Product[],
 ) {
-    const cart = cartItems.get()
-    const nextQuantity = clampQuantity(
-        (cart[productId]?.quantity || 0) + toQuantity(quantity),
-    )
+    const next = { ...cartItems.get() }
 
-    if (nextQuantity === 0) {
-        removeFromCart(productId, products)
-        return
+    for (const { productId, quantity } of lines) {
+        const nextQuantity = clampQuantity(
+            (next[productId]?.quantity || 0) + toQuantity(quantity),
+            { min: 0 },
+        )
+        if (nextQuantity === 0) {
+            delete next[productId]
+        } else {
+            next[productId] = { quantity: nextQuantity }
+        }
     }
 
-    commit({ ...cart, [productId]: { quantity: nextQuantity } }, products)
+    commit(next, products)
 }
 
 export function setCartQuantity(

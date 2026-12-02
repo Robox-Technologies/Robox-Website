@@ -1,5 +1,6 @@
 import { useState, useRef, type Dispatch, type SetStateAction } from 'react'
 import AddToCartButton from './AddToCartButton'
+import AddonPicker from './AddonPicker'
 import Dialog, {
     DialogBody,
     DialogFooter,
@@ -14,6 +15,10 @@ import Button from '@/components/button'
 import type { ImageMetadata } from 'astro'
 import { addToCart } from '@/state/cartActions'
 import { toast } from '@/libs/ui/toast'
+import { productCount } from '@/features/shop/cart/utils/addons'
+import { CART_MAX_QUANTITY } from '@/features/shop/cart/utils/quantity'
+
+type Line = { product: Product; quantity: number }
 
 export default function ProductCartModal({
     product,
@@ -26,7 +31,35 @@ export default function ProductCartModal({
     image: ImageMetadata
 }) {
     const [quantity, setQuantity] = useState(1)
+    const [selectedAddons, setSelectedAddons] = useState<
+        Record<string, boolean>
+    >({})
     const dialogRef = useRef<HTMLDialogElement>(null)
+
+    const addons = product.addons.flatMap((name) => {
+        const addon = products.find(
+            ({ internalName, kind }) =>
+                internalName === name && kind === 'addon',
+        )
+        return addon ? [addon] : []
+    })
+    // One per robot being added, so a ticked add-on follows the quantity.
+    const addonCount = Math.min(
+        quantity * productCount(product),
+        CART_MAX_QUANTITY,
+    )
+
+    const lines: Line[] = [
+        { product, quantity },
+        ...addons
+            .filter((addon) => selectedAddons[addon.internalName])
+            .map((addon) => ({ product: addon, quantity: addonCount })),
+    ]
+    const total = lines.reduce(
+        (sum, line) => sum + line.product.price * line.quantity,
+        0,
+    )
+
     return (
         <Dialog
             ref={dialogRef}
@@ -35,8 +68,23 @@ export default function ProductCartModal({
                     quantity={quantity}
                     setQuantity={setQuantity}
                     setIsOpen={setIsOpen}
-                    product={product}
+                    lines={lines}
                     products={products}
+                    picker={
+                        addons.length > 0 ? (
+                            <AddonPicker
+                                addons={addons}
+                                selected={selectedAddons}
+                                count={addonCount}
+                                onToggle={(addon, checked) =>
+                                    setSelectedAddons((previous) => ({
+                                        ...previous,
+                                        [addon]: checked,
+                                    }))
+                                }
+                            />
+                        ) : null
+                    }
                 />
             )}
         >
@@ -66,8 +114,17 @@ export default function ProductCartModal({
                     <p className="mb-0! text-black text-xl! font-bold sm:text-2xl!">
                         {formatPrice(product.price)}/each
                     </p>
+                    {lines.slice(1).map((line) => (
+                        <p
+                            key={line.product.internalName}
+                            className="mb-0! text-black text-base!"
+                        >
+                            + {line.product.name} (Qty: {line.quantity}),{' '}
+                            {formatPrice(line.product.price * line.quantity)}
+                        </p>
+                    ))}
                     <p className="mb-0! text-black text-base!">
-                        Total: {formatPrice(product.price * quantity)}
+                        Total: {formatPrice(total)}
                     </p>
                 </div>
             </DialogBody>
@@ -94,21 +151,31 @@ function OpenElement({
     quantity,
     setQuantity,
     setIsOpen,
-    product,
+    lines,
     products,
+    picker,
 }: {
     quantity: number
     setQuantity: Dispatch<SetStateAction<number>>
     setIsOpen: Dispatch<SetStateAction<boolean>>
-    product: Product
+    lines: Line[]
     products: Product[]
+    picker: React.ReactNode
 }) {
     const onSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault()
-        addToCart(product.internalName, quantity, products)
+        addToCart(
+            lines.map((line) => ({
+                productId: line.product.internalName,
+                quantity: line.quantity,
+            })),
+            products,
+        )
         toast.success({
             title: 'Added to Cart',
-            message: `Added ${quantity} item${quantity === 1 ? '' : 's'} to your cart.`,
+            message: `Added ${lines
+                .map((line) => `${line.quantity} × ${line.product.name}`)
+                .join(' and ')} to your cart.`,
             durationMs: 3500,
         })
     }
@@ -118,6 +185,7 @@ function OpenElement({
             <form id="add-to-cart" onSubmit={onSubmit}>
                 <AddQuantity quantity={quantity} setQuantity={setQuantity} />
             </form>
+            {picker}
             <AddToCartButton
                 type="submit"
                 form="add-to-cart"
