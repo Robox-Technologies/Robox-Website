@@ -27,6 +27,9 @@ malformed value fails loudly rather than being guessed at.
 Remember to set them in **both test and live mode** — metadata is not copied
 between them.
 
+For `kind` (product or add-on) and `addons` (which add-ons a product offers),
+see [catalog.md](catalog.md).
+
 ### Every product
 
 | Key | Example | Notes |
