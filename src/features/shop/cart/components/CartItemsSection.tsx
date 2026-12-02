@@ -25,9 +25,7 @@ export default function CartItemsSection({
     return (
         <section>
             {title ? (
-                <h2 className="my-[20.75px] text-[25px] font-medium">
-                    {title}
-                </h2>
+                <h2 className="mt-0 mb-8 text-[25px] font-medium">{title}</h2>
             ) : null}
             <div className="flex flex-col gap-8">
                 {items.map(({ product, quantity }) => (

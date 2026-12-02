@@ -4,6 +4,7 @@ import type { Product } from '@/types/shop'
 import type { CartItems } from '../../types/cart'
 import {
     addonAllowances,
+    addonLines,
     findAddonExcess,
     reconcileAddons,
     productCount,
@@ -163,5 +164,44 @@ describe('reconcileAddons', () => {
 
     it('leaves an empty cart alone', () => {
         expect(reconcileAddons({}, CATALOG)).toEqual({})
+    })
+})
+
+describe('addonLines', () => {
+    it('offers an add-on at 0 before any has been added', () => {
+        expect(
+            addonLines(cart({ robox: 2, 'robox-10-pack': 1 }), CATALOG),
+        ).toEqual([{ product: TOOLBOX, quantity: 0, max: 12 }])
+    })
+
+    it('reads the quantity already in the cart', () => {
+        expect(addonLines(cart({ robox: 2, toolbox: 1 }), CATALOG)).toEqual([
+            { product: TOOLBOX, quantity: 1, max: 2 },
+        ])
+    })
+
+    it('caps the max at the per-line cart cap', () => {
+        expect(addonLines(cart({ 'robox-10-pack': 10 }), CATALOG)[0].max).toBe(
+            99,
+        )
+    })
+
+    it('never shows more than the max, even for an unreconciled cart', () => {
+        expect(
+            addonLines(cart({ robox: 1, toolbox: 5 }), CATALOG)[0].quantity,
+        ).toBe(1)
+    })
+
+    it('lists nothing when no product in the cart offers an add-on', () => {
+        expect(addonLines(cart({ spares: 3, toolbox: 1 }), CATALOG)).toEqual([])
+    })
+
+    it('lists add-ons in catalog order', () => {
+        const robox = product('robox', { addons: ['toolbox', 'cable'] })
+        expect(
+            addonLines(cart({ robox: 1 }), [CABLE, TOOLBOX, robox]).map(
+                ({ product }) => product.internalName,
+            ),
+        ).toEqual(['cable', 'toolbox'])
     })
 })

@@ -72,9 +72,41 @@ export function findAddonExcess(
         )
         if (product?.kind !== 'addon') return []
 
-        const max = Math.min(allowances[key] ?? 0, CART_MAX_QUANTITY)
+        const max = capAllowance(allowances[key])
         return quantity > max ? [{ addon: key, quantity, max }] : []
     })
+}
+
+export type AddonLine = {
+    product: Product
+    /** What the cart holds, 0 when the add-on hasn't been added yet. */
+    quantity: number
+    max: number
+}
+
+/**
+ * One line per add-on the cart's products allow, in catalog order, including
+ * those not added yet - so the cart can offer them. A line at 0 only exists
+ * here; it is never written to the cart.
+ */
+export function addonLines(cart: CartItems, products: Product[]): AddonLine[] {
+    const allowances = addonAllowances(cart, products)
+
+    return products.flatMap((product) => {
+        const max = capAllowance(allowances[product.internalName])
+        if (product.kind !== 'addon' || max === 0) return []
+
+        const quantity = Math.min(
+            cart[product.internalName]?.quantity ?? 0,
+            max,
+        )
+        return [{ product, quantity, max }]
+    })
+}
+
+/** An allowance can't exceed what a single cart line may hold. */
+function capAllowance(allowance: number | undefined): number {
+    return Math.min(allowance ?? 0, CART_MAX_QUANTITY)
 }
 
 /**

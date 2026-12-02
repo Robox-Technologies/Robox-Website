@@ -9,6 +9,7 @@ import { useEffect } from 'react'
 import type { Product } from '@/types/shop'
 import type { CartEntry } from '../cart/types/cart'
 import { clampQuantity } from '../cart/utils/quantity'
+import { addonLines } from '../cart/utils/addons'
 
 export function useCartEntries(products: Product[]) {
     const currentCart = useStore(cartItems)
@@ -42,8 +43,11 @@ export function useCartEntries(products: Product[]) {
         },
     )
 
+    const addons = addonLines(currentCart, products)
+
+    // `setCartQuantity` does its own clamping, and treats 0 as a removal.
     const updateQuantity = (productId: string, nextValue: number) => {
-        setCartQuantity(productId, clampQuantity(nextValue), products)
+        setCartQuantity(productId, nextValue, products)
     }
 
     const removeItem = (productId: string) => {
@@ -52,6 +56,7 @@ export function useCartEntries(products: Product[]) {
 
     return {
         entries,
+        addons,
         updateQuantity,
         removeItem,
     }

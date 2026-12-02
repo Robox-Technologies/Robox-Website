@@ -1,5 +1,6 @@
 import CartEmptyState from './cartEmptyState'
 import CartItemsSection from './CartItemsSection'
+import CartAddonsSection from './CartAddonsSection'
 import SummaryCard from '@/components/shop/summary/SummaryCard'
 import SummaryLineList from '@/components/shop/summary/SummaryLineList'
 import { useCartEntries } from '../../hooks/useCartEntries'
@@ -14,19 +15,19 @@ export default function CartView({
     products: Product[]
     imageSrcById: Record<string, string>
 }) {
-    const {
-        entries,
-        updateQuantity,
-        removeItem,
-    } = useCartEntries(products)
+    const { entries, addons, updateQuantity, removeItem } =
+        useCartEntries(products)
     const subtotalCents = useCartTotals(products)
     const showSummaryContent = entries.length > 0
     // The original lists preorder items under their own heading so it's clear
-    // which part of the order ships later.
-    const availableEntries = entries.filter(
+    // which part of the order ships later. Add-ons get a section of their own.
+    const productEntries = entries.filter(
+        ({ product }) => product.kind === 'product',
+    )
+    const availableEntries = productEntries.filter(
         ({ product }) => product.status !== 'preorder',
     )
-    const preorderEntries = entries.filter(
+    const preorderEntries = productEntries.filter(
         ({ product }) => product.status === 'preorder',
     )
     const summaryLines = [
@@ -54,7 +55,7 @@ export default function CartView({
         // growing and the summary a fixed column beside it. The list itself
         // carries no card chrome in the original — each row provides its own.
         <div className="flex flex-col gap-[50px] min-[1200px]:flex-row min-[1200px]:items-start">
-            <div className="flex w-full flex-1 flex-col gap-16">
+            <div className="flex w-full flex-1 flex-col gap-8">
                 <CartItemsSection
                     items={availableEntries}
                     imageSrcById={imageSrcById}
@@ -64,6 +65,12 @@ export default function CartView({
                 <CartItemsSection
                     title="Preorder Now"
                     items={preorderEntries}
+                    imageSrcById={imageSrcById}
+                    onInputChange={updateQuantity}
+                    onRemove={removeItem}
+                />
+                <CartAddonsSection
+                    addons={addons}
                     imageSrcById={imageSrcById}
                     onInputChange={updateQuantity}
                     onRemove={removeItem}

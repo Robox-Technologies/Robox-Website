@@ -73,7 +73,9 @@ export function setCartQuantity(
     quantity: number,
     products: Product[],
 ) {
-    const nextQuantity = clampQuantity(quantity)
+    // Down to 0 rather than a line's usual 1, so an add-on stepped down to
+    // nothing leaves the cart.
+    const nextQuantity = clampQuantity(quantity, { min: 0 })
     if (nextQuantity === 0) {
         removeFromCart(productId, products)
         return
