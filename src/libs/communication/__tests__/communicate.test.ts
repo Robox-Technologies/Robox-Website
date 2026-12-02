@@ -20,6 +20,8 @@ class FakeTransport extends BaseTransport {
     disconnects = 0
     reconnects = 0
     failWrites = false
+    /** Writes that never finish, like a wedged board. */
+    hangWrites = false
     /** Reconnect attempts that fail before one succeeds, like a board still rebooting. */
     failReconnects = 0
 
@@ -45,6 +47,7 @@ class FakeTransport extends BaseTransport {
 
     protected async sendRaw(data: Uint8Array): Promise<void> {
         if (this.failWrites) throw new Error('link is gone')
+        if (this.hangWrites) return new Promise<void>(() => {})
         this.written.push(new Uint8Array(data))
     }
 
@@ -438,5 +441,70 @@ describe('stopping a program', () => {
             connectionStatus: ConnectionStatus.CONNECTED,
             isRestarting: false,
         })
+    })
+})
+
+describe('a load the board never finishes', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    async function loading() {
+        const setup = connected('USB')
+        await setup.pico.connect({} as never)
+        setup.transport.reply('firmware', '2.6.0+proto2')
+        setup.transport.hangWrites = true
+        const sent = setup.pico.sendCode('print(1)')
+        sent.catch(() => {})
+        return { ...setup, sent }
+    }
+
+    it('disconnects and asks for a restart', async () => {
+        const { pico, transport, errors, sent } = await loading()
+        expect(pico.getState().connectionStatus).toBe(ConnectionStatus.LOADING)
+
+        await vi.advanceTimersByTimeAsync(16_000)
+
+        await expect(sent).rejects.toThrow('stopped responding')
+        expect(pico.getState().connectionStatus).toBe(
+            ConnectionStatus.DISCONNECTED,
+        )
+        expect(transport.disconnects).toBe(1)
+        expect(errors).toHaveLength(1)
+        expect(errors[0]).toContain('Turn it off and on again')
+    })
+
+    it('keeps waiting while the board is still talking', async () => {
+        const { pico, transport, errors } = await loading()
+
+        for (let i = 0; i < 4; i += 1) {
+            await vi.advanceTimersByTimeAsync(10_000)
+            transport.deliver('chatter\n')
+        }
+
+        expect(errors).toEqual([])
+        expect(pico.getState().connectionStatus).toBe(ConnectionStatus.LOADING)
+    })
+
+    it('ends the load at once when the link drops', async () => {
+        const { pico, errors, sent } = await loading()
+
+        // The goodbye to a wedged board waits out its own bound.
+        const disconnected = pico.disconnect()
+        await vi.advanceTimersByTimeAsync(1000)
+        await disconnected
+
+        await expect(sent).rejects.toThrow('disconnected')
+        expect(pico.getState().connectionStatus).toBe(
+            ConnectionStatus.DISCONNECTED,
+        )
+        expect(errors).toHaveLength(1)
+
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(errors).toHaveLength(1)
     })
 })

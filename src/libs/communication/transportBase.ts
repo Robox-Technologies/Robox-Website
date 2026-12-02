@@ -136,6 +136,11 @@ export abstract class BaseTransport implements Communication {
         return run
     }
 
+    /** Stop waiting on a write that will never finish, so later sends aren't stuck behind it. */
+    abandonPendingWrites(): void {
+        this.sendQueue = Promise.resolve()
+    }
+
     /** Send a control command by name, inside a COMMAND frame. */
     write(command: string | string[]): Promise<void> {
         return this.enqueueSend(async () => {
@@ -229,6 +234,7 @@ export abstract class BaseTransport implements Communication {
         // console.log(chunk)
         if (this.destroyed) return
         if (!chunk) return
+        this.parent.noteActivity()
         this.buffer += chunk
 
         const lines = this.buffer.split('\n')

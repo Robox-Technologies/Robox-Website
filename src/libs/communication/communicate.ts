@@ -87,12 +87,24 @@ const RESTART_USB_RETRY_INTERVAL_MS = 500
 /** Longest a restart may take before giving up, so it can't spin forever. */
 const RESTART_TIMEOUT_MS = 10000
 
+/** Silence from the board while loading that means it is stuck. Above the uploader's 8s verdict wait. */
+const LOADING_STALL_TIMEOUT_MS = 15000
+
+const LOADING_STALLED_MESSAGE =
+    'Your Ro/Box stopped responding while loading your program. Turn it off and on again, then reconnect it.'
+
 const revertStateMapping: Partial<Record<ConnectionStatus, ConnectionStatus>> =
     {
         [ConnectionStatus.CONNECTING]: ConnectionStatus.DISCONNECTED,
         [ConnectionStatus.RESTARTING]: ConnectionStatus.CONNECTED,
         [ConnectionStatus.DISCONNECTING]: ConnectionStatus.DISCONNECTED,
     }
+
+class LoadingStalledError extends Error {
+    constructor() {
+        super(LOADING_STALLED_MESSAGE)
+    }
+}
 
 export class Pico {
     private communication: Communication | null
@@ -165,6 +177,10 @@ export class Pico {
     /** Gives up on a restart the board never came back from. */
     private restartTimeout: ReturnType<typeof setTimeout> | null = null
 
+    /** Re-armed by every byte from the board while a program loads. */
+    private loadingStallTimeout: ReturnType<typeof setTimeout> | null = null
+    private rejectStalledLoad: ((error: Error) => void) | null = null
+
     constructor() {
         this.communication = null
         this.listeners = new Map()
@@ -227,6 +243,36 @@ export class Pico {
             })
         }
         this.listeners.get(event)?.forEach((listener) => listener(data))
+    }
+
+    /** Anything arrived from the board, so a load in progress isn't stuck. */
+    noteActivity(): void {
+        if (this.loadingStallTimeout) this.armLoadingStallTimeout()
+    }
+
+    private armLoadingStallTimeout(): void {
+        this.clearLoadingStallTimeout()
+        this.loadingStallTimeout = setTimeout(() => {
+            this.loadingStallTimeout = null
+            this.rejectStalledLoad?.(new LoadingStalledError())
+        }, LOADING_STALL_TIMEOUT_MS)
+    }
+
+    private clearLoadingStallTimeout(): void {
+        if (!this.loadingStallTimeout) return
+
+        clearTimeout(this.loadingStallTimeout)
+        this.loadingStallTimeout = null
+    }
+
+    /** The board went silent mid-load: drop the link rather than spin forever. */
+    private async abandonStalledLoad(): Promise<void> {
+        if (this.communication instanceof BaseTransport) {
+            this.communication.abandonPendingWrites()
+        }
+        const disconnected = this.disconnect()
+        this.emit('error', { message: LOADING_STALLED_MESSAGE })
+        await disconnected
     }
 
     revertConnectionState(): void {
@@ -350,6 +396,10 @@ export class Pico {
         // Before any await: a check left running would report "did not respond" later.
         this.clearFirmwareCheck()
         this.clearRestartTimeout()
+        this.clearLoadingStallTimeout()
+        this.rejectStalledLoad?.(
+            new Error('The Ro/Box disconnected while loading your program.'),
+        )
 
         try {
             await this.releaseBoard()
@@ -916,25 +966,48 @@ export class Pico {
             )
         }
 
+        const communication = this.communication
         this.updateState({ connectionStatus: ConnectionStatus.LOADING })
 
+        // A write to a wedged board can hang forever, so the load races a
+        // watchdog that only the board talking back keeps from firing.
+        const stalled = new Promise<never>((_, reject) => {
+            this.rejectStalledLoad = reject
+        })
+        this.armLoadingStallTimeout()
+
+        const load = async (): Promise<boolean> => {
+            if (await this.verifyExistingProgram(code)) return true
+            await uploadProgram(communication, code)
+            return false
+        }
+
         try {
-            if (await this.verifyExistingProgram(code)) {
-                this.uploadVerified = true
-                this.verifiedProgram = code
+            const alreadyOnBoard = await Promise.race([load(), stalled])
+            this.uploadVerified = true
+            this.verifiedProgram = code
+            if (alreadyOnBoard) {
                 this.updateState({
                     connectionStatus: ConnectionStatus.CONNECTED,
                 })
-                return
+            }
+        } catch (error) {
+            if (error instanceof LoadingStalledError) {
+                await this.abandonStalledLoad()
+                throw error
             }
 
-            await uploadProgram(this.communication, code)
-            this.uploadVerified = true
-            this.verifiedProgram = code
-        } catch (error) {
-            this.updateState({ connectionStatus: ConnectionStatus.CONNECTED })
+            // Not if the link dropped mid-load: it's DISCONNECTED now.
+            if (this.state.connectionStatus === ConnectionStatus.LOADING) {
+                this.updateState({
+                    connectionStatus: ConnectionStatus.CONNECTED,
+                })
+            }
             this.emit('error', { message: errorMessage(error) })
             throw error
+        } finally {
+            this.clearLoadingStallTimeout()
+            this.rejectStalledLoad = null
         }
     }
 
