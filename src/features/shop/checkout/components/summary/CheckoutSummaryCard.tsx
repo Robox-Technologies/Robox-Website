@@ -43,7 +43,6 @@ export default function CheckoutSummaryCard({
                     shippingCents={shippingInfo ? selectedShippingCents : null}
                     shippingLoading={loading}
                     shippingError={error}
-                    totalCents={subtotalCents + (selectedShippingCents ?? 0)}
                     shippingLabel={shippingInfo ? selectedOption?.label : null}
                 />
             ) : null}

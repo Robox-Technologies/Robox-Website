@@ -30,17 +30,14 @@ export default function CartView({
     const preorderEntries = productEntries.filter(
         ({ product }) => product.status === 'preorder',
     )
+    // Subtotal only: postage depends on the address, so a "Total" here would
+    // just repeat the subtotal and understate the order. The footer says
+    // shipping is added at checkout, where the real total first exists.
     const summaryLines = [
         {
             id: 'subtotal',
             label: 'Subtotal',
             amountCents: subtotalCents,
-        },
-        {
-            id: 'total',
-            label: 'Total',
-            amountCents: subtotalCents,
-            highlighted: true,
         },
     ]
 
