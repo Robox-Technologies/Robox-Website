@@ -15,9 +15,9 @@ export interface Communication {
     initialize(): void
     /**
      * Rejoins the same already-permitted device without a fresh device
-     * picker (e.g. `requestDevice()`). Only the Bluetooth transports can do
-     * this - the underlying device identity survives a rename, only its
-     * advertised name changes. Other transports reject.
+     * picker (e.g. `requestDevice()`). Bluetooth uses it after a rename (the
+     * device identity survives, only its advertised name changes); USB uses
+     * it after a restart, which re-enumerates the board. Others reject.
      */
     reconnect(): Promise<void>
 }

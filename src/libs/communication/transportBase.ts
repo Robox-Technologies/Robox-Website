@@ -88,7 +88,7 @@ export abstract class BaseTransport implements Communication {
     /** Most transports have nothing to set up ahead of a connection. */
     initialize(): void {}
 
-    /** Only the Bluetooth transports can rejoin an already-permitted device without a fresh picker; overridden there. */
+    /** Rejoins an already-permitted device without a fresh picker; overridden by the transports that can. */
     reconnect(): Promise<void> {
         return Promise.reject(
             new Error(
@@ -134,6 +134,11 @@ export abstract class BaseTransport implements Communication {
             () => undefined,
         )
         return run
+    }
+
+    /** Stop waiting on a write that will never finish, so later sends aren't stuck behind it. */
+    abandonPendingWrites(): void {
+        this.sendQueue = Promise.resolve()
     }
 
     /** Send a control command by name, inside a COMMAND frame. */
@@ -229,6 +234,7 @@ export abstract class BaseTransport implements Communication {
         // console.log(chunk)
         if (this.destroyed) return
         if (!chunk) return
+        this.parent.noteActivity()
         this.buffer += chunk
 
         const lines = this.buffer.split('\n')

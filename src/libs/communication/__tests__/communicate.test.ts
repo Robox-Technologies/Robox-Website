@@ -8,6 +8,7 @@ import { BluetoothCommunication } from '../webBle'
 import { FrameReader, Kind, encodeFrame } from '../frames'
 import { COMMANDS } from '../protocol'
 import { ConnectionStatus, FirmwareStatus } from 'src/types/communication'
+import type { CommunicationMethod, PicoState } from 'src/types/communication'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -17,9 +18,22 @@ class FakeTransport extends BaseTransport {
     written: Uint8Array[] = []
     connects = 0
     disconnects = 0
+    reconnects = 0
     failWrites = false
+    /** Writes that never finish, like a wedged board. */
+    hangWrites = false
+    /** Reconnect attempts that fail before one succeeds, like a board still rebooting. */
+    failReconnects = 0
 
     async request(): Promise<void> {}
+
+    async reconnect(): Promise<void> {
+        this.reconnects += 1
+        if (this.failReconnects > 0) {
+            this.failReconnects -= 1
+            throw new Error('not back yet')
+        }
+    }
 
     async connect(): Promise<void> {
         this.connects += 1
@@ -33,6 +47,7 @@ class FakeTransport extends BaseTransport {
 
     protected async sendRaw(data: Uint8Array): Promise<void> {
         if (this.failWrites) throw new Error('link is gone')
+        if (this.hangWrites) return new Promise<void>(() => {})
         this.written.push(new Uint8Array(data))
     }
 
@@ -67,8 +82,11 @@ class FakeTransport extends BaseTransport {
     }
 }
 
-function connected() {
+function connected(method: CommunicationMethod | null = null) {
     const pico = new Pico()
+    // Set directly: `setCommunicationMethod` would build the real transport.
+    ;(pico as unknown as { state: PicoState }).state.communicationMethod =
+        method
     const transport = new FakeTransport(pico)
     // The constructor is the only way in; `communication` is deliberately
     // private, and a fake transport is the point of the test.
@@ -340,5 +358,153 @@ describe('a firmware check that fails', () => {
         expect(transport.written).toHaveLength(1)
         expect(errors).toHaveLength(1)
         expect(pico.getState().firmwareStatus).toBe(FirmwareStatus.NO_RESPONSE)
+    })
+})
+
+describe('stopping a program', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    async function running(method: CommunicationMethod) {
+        const setup = connected(method)
+        await setup.pico.connect({} as never)
+        setup.transport.reply('firmware', '2.6.0+proto2')
+        return setup
+    }
+
+    it('reopens USB after the reset and comes back connected', async () => {
+        const { pico, transport, errors } = await running('USB')
+        // Still rebooting for the first two tries.
+        transport.failReconnects = 2
+
+        pico.restart()
+        expect(pico.getState().connectionStatus).toBe(
+            ConnectionStatus.RESTARTING,
+        )
+
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(transport.reconnects).toBe(3)
+        expect(transport.commands()).toEqual([
+            COMMANDS.FIRMWARE_CHECK,
+            COMMANDS.RESTART,
+            COMMANDS.FIRMWARE_CHECK,
+        ])
+
+        transport.reply('firmware', '2.6.0+proto2')
+        expect(pico.getState()).toMatchObject({
+            connectionStatus: ConnectionStatus.CONNECTED,
+            isRestarting: false,
+        })
+
+        // And the timeout doesn't fire on a restart that already finished.
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(errors).toEqual([])
+        expect(pico.getState().connectionStatus).toBe(
+            ConnectionStatus.CONNECTED,
+        )
+    })
+
+    it('gives up instead of spinning when the board never returns', async () => {
+        const { pico, transport, errors } = await running('USB')
+        transport.failReconnects = Number.POSITIVE_INFINITY
+
+        pico.restart()
+        await vi.advanceTimersByTimeAsync(15_000)
+
+        expect(pico.getState()).toMatchObject({
+            connectionStatus: ConnectionStatus.DISCONNECTED,
+            isRestarting: false,
+        })
+        expect(errors).toHaveLength(1)
+        expect(errors[0]).toContain('did not come back')
+
+        // Retrying stopped with the restart.
+        const attempts = transport.reconnects
+        await vi.advanceTimersByTimeAsync(5000)
+        expect(transport.reconnects).toBe(attempts)
+    })
+
+    it("waits for the board's own hello over Bluetooth", async () => {
+        const { pico, transport } = await running('WebBluetooth')
+
+        pico.restart()
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(transport.reconnects).toBe(0)
+
+        transport.reply('connect', '')
+        expect(pico.getState()).toMatchObject({
+            connectionStatus: ConnectionStatus.CONNECTED,
+            isRestarting: false,
+        })
+    })
+})
+
+describe('a load the board never finishes', () => {
+    beforeEach(() => {
+        vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    async function loading() {
+        const setup = connected('USB')
+        await setup.pico.connect({} as never)
+        setup.transport.reply('firmware', '2.6.0+proto2')
+        setup.transport.hangWrites = true
+        const sent = setup.pico.sendCode('print(1)')
+        sent.catch(() => {})
+        return { ...setup, sent }
+    }
+
+    it('disconnects and asks for a restart', async () => {
+        const { pico, transport, errors, sent } = await loading()
+        expect(pico.getState().connectionStatus).toBe(ConnectionStatus.LOADING)
+
+        await vi.advanceTimersByTimeAsync(16_000)
+
+        await expect(sent).rejects.toThrow('stopped responding')
+        expect(pico.getState().connectionStatus).toBe(
+            ConnectionStatus.DISCONNECTED,
+        )
+        expect(transport.disconnects).toBe(1)
+        expect(errors).toHaveLength(1)
+        expect(errors[0]).toContain('Turn it off and on again')
+    })
+
+    it('keeps waiting while the board is still talking', async () => {
+        const { pico, transport, errors } = await loading()
+
+        for (let i = 0; i < 4; i += 1) {
+            await vi.advanceTimersByTimeAsync(10_000)
+            transport.deliver('chatter\n')
+        }
+
+        expect(errors).toEqual([])
+        expect(pico.getState().connectionStatus).toBe(ConnectionStatus.LOADING)
+    })
+
+    it('ends the load at once when the link drops', async () => {
+        const { pico, errors, sent } = await loading()
+
+        // The goodbye to a wedged board waits out its own bound.
+        const disconnected = pico.disconnect()
+        await vi.advanceTimersByTimeAsync(1000)
+        await disconnected
+
+        await expect(sent).rejects.toThrow('disconnected')
+        expect(pico.getState().connectionStatus).toBe(
+            ConnectionStatus.DISCONNECTED,
+        )
+        expect(errors).toHaveLength(1)
+
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(errors).toHaveLength(1)
     })
 })
