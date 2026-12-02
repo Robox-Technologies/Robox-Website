@@ -128,6 +128,24 @@ export class USBCommunication extends BaseTransport {
         this.read()
     }
 
+    /**
+     * Reopens the already-permitted Pico port without the picker. A reset
+     * re-enumerates the board as a new `SerialPort`, so the old one is torn
+     * down and the permitted list asked again. Rejects while the board is
+     * still rebooting; the caller retries.
+     */
+    async reconnect(): Promise<void> {
+        await this.disconnect()
+
+        const ports = await navigator.serial.getPorts()
+        const port = ports.find(
+            (candidate) => candidate.getInfo().usbVendorId === PI_VENDOR_ID,
+        )
+        if (!port) throw new Error('The Ro/Box is not back on USB yet.')
+
+        await this.connect(port)
+    }
+
     /** Whether the port is open - which outlives CONNECTED when a failed firmware check drops the status. */
     isOpen(): boolean {
         // Held until `disconnect()` tears it down: a port whose board has

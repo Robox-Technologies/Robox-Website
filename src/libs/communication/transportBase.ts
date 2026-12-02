@@ -88,7 +88,7 @@ export abstract class BaseTransport implements Communication {
     /** Most transports have nothing to set up ahead of a connection. */
     initialize(): void {}
 
-    /** Only the Bluetooth transports can rejoin an already-permitted device without a fresh picker; overridden there. */
+    /** Rejoins an already-permitted device without a fresh picker; overridden by the transports that can. */
     reconnect(): Promise<void> {
         return Promise.reject(
             new Error(

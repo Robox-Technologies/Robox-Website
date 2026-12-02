@@ -76,6 +76,17 @@ const RENAME_RECONNECT_INITIAL_DELAY_MS = 3000
 const RENAME_RECONNECT_RETRY_INTERVAL_MS = 1500
 const RENAME_RECONNECT_TOTAL_MS = 15000
 
+/**
+ * A restart is a hard reset. Over USB that drops the port, so the board is
+ * reopened once it re-enumerates (about 0.6s on a Pico); give it time to go
+ * down first, or the reconnect reopens the port that is about to vanish.
+ */
+const RESTART_USB_INITIAL_DELAY_MS = 800
+const RESTART_USB_RETRY_INTERVAL_MS = 500
+
+/** Longest a restart may take before giving up, so it can't spin forever. */
+const RESTART_TIMEOUT_MS = 10000
+
 const revertStateMapping: Partial<Record<ConnectionStatus, ConnectionStatus>> =
     {
         [ConnectionStatus.CONNECTING]: ConnectionStatus.DISCONNECTED,
@@ -150,6 +161,9 @@ export class Pico {
      * USB session never sees a disconnect from it in the first place.
      */
     private awaitingRenameReconnect: boolean = false
+
+    /** Gives up on a restart the board never came back from. */
+    private restartTimeout: ReturnType<typeof setTimeout> | null = null
 
     constructor() {
         this.communication = null
@@ -246,6 +260,7 @@ export class Pico {
         this.colorModePending = false
         this.awaitingRenameReconnect = false
         this.settleRename(new Error('The Ro/Box disconnected.'))
+        this.clearRestartTimeout()
         this.updateState({
             communicationMethod: method,
             connectionStatus: ConnectionStatus.DISCONNECTED,
@@ -334,6 +349,7 @@ export class Pico {
         this.awaitingRenameReconnect = false
         // Before any await: a check left running would report "did not respond" later.
         this.clearFirmwareCheck()
+        this.clearRestartTimeout()
 
         try {
             await this.releaseBoard()
@@ -384,6 +400,9 @@ export class Pico {
                 MINIMUM_FIRMWARE_VERSION,
             )
 
+            // Either way the board is back, so any restart is over.
+            this.clearRestartTimeout()
+
             if (!usable) {
                 // Answered, if not well: its timeout mustn't later say "did not respond".
                 this.clearFirmwareCheck()
@@ -391,6 +410,7 @@ export class Pico {
                     firmwareStatus: FirmwareStatus.OUT_OF_DATE,
                     connectionStatus: ConnectionStatus.DISCONNECTED,
                     firmwareVersion: version,
+                    isRestarting: false,
                 })
                 this.emit('error', {
                     message: `This Ro/Box is running firmware ${version}, and ${MINIMUM_FIRMWARE_VERSION} or newer is required. Please update it before uploading.`,
@@ -403,8 +423,10 @@ export class Pico {
                 firmwareStatus: FirmwareStatus.UP_TO_DATE,
                 connectionStatus: ConnectionStatus.CONNECTED,
                 firmwareVersion: version,
+                isRestarting: false,
             })
         } else if (type === 'connect' && this.state.isRestarting) {
+            this.clearRestartTimeout()
             this.updateState({
                 connectionStatus: ConnectionStatus.CONNECTED,
                 isRestarting: false,
@@ -519,9 +541,11 @@ export class Pico {
     /** The board refused the firmware check, so leave the status UNKNOWN. */
     private failFirmwareCheck(reason: string): void {
         this.clearFirmwareCheck()
+        this.clearRestartTimeout()
         this.updateState({
             connectionStatus: ConnectionStatus.DISCONNECTED,
             firmwareStatus: FirmwareStatus.UNKNOWN,
+            isRestarting: false,
         })
         this.emit('error', {
             message: `The Ro/Box refused the connection: ${reason}. Turn it off and on again, then reconnect.`,
@@ -536,6 +560,10 @@ export class Pico {
             // Dropped first, so a later error reads as a board error, not this check's answer.
             this.firmwareCheckTimeout = null
             if (this.firmwareConfirmed) return
+
+            // Both outcomes below end a restart that was waiting on this check.
+            this.clearRestartTimeout()
+            this.updateState({ isRestarting: false })
 
             if (this.responded) {
                 // Not a firmware reply: pre-2.0.0 boards don't understand COMMAND frames.
@@ -603,7 +631,68 @@ export class Pico {
             connectionStatus: ConnectionStatus.RESTARTING,
             isRestarting: true,
         })
-        void this.communication?.write(COMMANDS.RESTART)
+
+        this.clearRestartTimeout()
+        this.restartTimeout = setTimeout(() => {
+            this.restartTimeout = null
+            void this.abandonRestart()
+        }, RESTART_TIMEOUT_MS)
+
+        const communication = this.communication
+        void communication
+            ?.write(COMMANDS.RESTART)
+            .catch(() => {
+                // A dead link can't take the reset; the timeout reports it.
+            })
+            .then(() => {
+                // Bluetooth survives the reset, and the board's boot 'connect'
+                // message ends the restart. USB is dropped by it, so nothing
+                // arrives until the port is reopened.
+                if (this.state.communicationMethod === 'USB') {
+                    void this.reconnectAfterRestart(communication)
+                }
+            })
+    }
+
+    /** Reopens USB once the board is back from a reset, then confirms it with the firmware check. */
+    private async reconnectAfterRestart(
+        communication: Communication,
+    ): Promise<void> {
+        await delay(RESTART_USB_INITIAL_DELAY_MS)
+
+        // Bounded by `abandonRestart()`, which clears `isRestarting`.
+        while (
+            this.state.isRestarting &&
+            this.communication === communication
+        ) {
+            try {
+                await communication.reconnect()
+                if (!this.state.isRestarting) return
+                this.firmwareCheck()
+                return
+            } catch {
+                await delay(RESTART_USB_RETRY_INTERVAL_MS)
+            }
+        }
+    }
+
+    /** The board never came back: stop spinning and let the student reconnect by hand. */
+    private async abandonRestart(): Promise<void> {
+        if (!this.state.isRestarting) return
+
+        this.updateState({ isRestarting: false })
+        await this.disconnect()
+        this.emit('error', {
+            message:
+                'The Ro/Box did not come back after stopping. Check it is switched on, then reconnect it.',
+        })
+    }
+
+    private clearRestartTimeout(): void {
+        if (!this.restartTimeout) return
+
+        clearTimeout(this.restartTimeout)
+        this.restartTimeout = null
     }
 
     /** Resolves once the picked port is connected (or failed); rejects if the picker is cancelled. */
