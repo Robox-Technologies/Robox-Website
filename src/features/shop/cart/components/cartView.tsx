@@ -39,6 +39,8 @@ export default function CartView({
             id: 'subtotal',
             label: 'Subtotal',
             amountCents: subtotalCents,
+            // The only figure in the summary, so it reads as the headline.
+            highlighted: true,
         },
     ]
 
