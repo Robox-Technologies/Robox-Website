@@ -15,6 +15,8 @@ const imageSrcById = products.reduce(
     (acc, product) => {
         const imagePath = `/src/images/shop/products/${product.internalName}/thumbnail.jpg`
         if (!images[imagePath]) {
+            // An add-on may go without a photo: its cart row just has no image.
+            if (product.kind === 'addon') return acc
             throw new Error(
                 `Missing image for product ${product.name} at path ${imagePath} only found: ${Object.keys(images).join(', ')}`,
             )

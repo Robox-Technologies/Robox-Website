@@ -23,7 +23,8 @@ export default function CartItemRow({
 }: {
     item: Product
     quantity: number
-    imageSrc: string
+    /** Left out for an add-on without a photo: the row then has no image. */
+    imageSrc?: string
     /** A short line over the stepper, such as an add-on's allowance. */
     quantityNote?: string
     /** A sentence or two on what the item is, such as what an add-on holds. */
@@ -37,12 +38,14 @@ export default function CartItemRow({
     return (
         <div className="rounded-lg border border-black/10 p-4 bg-white">
             <div className="flex min-h-25 flex-row gap-5 max-[600px]:flex-col">
-                <img
-                    src={imageSrc}
-                    // Decorative: the row names the product right beside it.
-                    alt=""
-                    className="h-25 aspect-video shrink-0 self-center rounded-[5px] object-cover max-[600px]:h-auto max-[600px]:w-full"
-                />
+                {imageSrc && (
+                    <img
+                        src={imageSrc}
+                        // Decorative: the row names the product right beside it.
+                        alt=""
+                        className="h-25 aspect-video shrink-0 self-center rounded-[5px] object-cover max-[600px]:h-auto max-[600px]:w-full"
+                    />
+                )}
                 <div className="flex min-w-0 flex-1 flex-row justify-between gap-4">
                     {/* `min-w-0` on both columns, or the stepper and bin overhang the card on a phone. */}
                     <div className="flex min-w-0 flex-col items-start justify-between gap-2">
