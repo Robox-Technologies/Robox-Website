@@ -42,6 +42,12 @@ export type Product = {
      */
     addons: string[]
     status: ProductStatus
+    /**
+     * The month a pre-order ships, as `YYYY-MM`, from `shipDate` metadata.
+     * Always set when `status` is `preorder` (the catalog skips a pre-order
+     * without one) and always `null` otherwise.
+     */
+    shipDate: string | null
     weight: number
     /** How this product is packed, and what that implies for the parcel. */
     packaging: ProductPackaging

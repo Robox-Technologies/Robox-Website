@@ -28,6 +28,7 @@ function product(
         kind: 'product',
         addons: [],
         status: 'available',
+        shipDate: null,
         weight: 200,
         packaging: {
             type: 'bag',

@@ -27,6 +27,7 @@ function product(
         kind: 'product',
         addons: [],
         status: 'available',
+        shipDate: null,
         weight: 200,
         packaging: {
             type: 'bag',
@@ -94,7 +95,11 @@ describe('addonAllowances', () => {
     })
 
     it('does count a preorder product', () => {
-        const preorder = { ...ROBOX, status: 'preorder' as const }
+        const preorder = {
+            ...ROBOX,
+            status: 'preorder' as const,
+            shipDate: '2027-03',
+        }
         expect(
             addonAllowances(cart({ robox: 2 }), [TOOLBOX, preorder]),
         ).toEqual({ toolbox: 2 })

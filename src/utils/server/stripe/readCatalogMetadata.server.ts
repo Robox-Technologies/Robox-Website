@@ -1,5 +1,5 @@
 import type { Stripe } from 'stripe'
-import type { Product, ProductKind } from '@/types/shop'
+import type { Product, ProductKind, ProductStatus } from '@/types/shop'
 
 const PRODUCT_KINDS: readonly ProductKind[] = ['product', 'addon']
 
@@ -22,6 +22,62 @@ export function readKind(product: Stripe.Product): ProductKind {
             `Invalid kind for product ${product.name}: expected "product" or "addon", got ${raw}`,
         )
     }
+    return raw
+}
+
+/** `YYYY-MM`, with a real month. */
+const SHIP_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+
+/**
+ * The month a pre-order ships, as `YYYY-MM`, or `null` for anything that isn't
+ * a pre-order.
+ *
+ * A pre-order without a valid `shipDate` throws, which the catalog turns into
+ * "skip and log": a pre-order with no date is exactly what this field exists to
+ * prevent, so it's better off the shop than on it undated.
+ *
+ * Only a month, not a day: it's a promise to the customer, and a month is one
+ * that rarely needs walking back.
+ */
+export function readShipDate(
+    product: Stripe.Product,
+    status: ProductStatus,
+    now: Date = new Date(),
+): string | null {
+    const raw = product.metadata.shipDate?.trim()
+
+    if (status !== 'preorder') {
+        // Left in place while a product moves between preorder and available,
+        // so it's harmless - but worth a mention in case it was meant to apply.
+        if (raw) {
+            warn(
+                `${product.name} has shipDate ${raw} but status=${status}, so it is ignored`,
+            )
+        }
+        return null
+    }
+
+    if (!raw) {
+        throw new Error(
+            `Product ${product.name} is a preorder but has no shipDate metadata (expected YYYY-MM)`,
+        )
+    }
+    if (!SHIP_DATE_PATTERN.test(raw)) {
+        throw new Error(
+            `Invalid shipDate for product ${product.name}: expected YYYY-MM, got ${raw}`,
+        )
+    }
+
+    // Still shown - the date is a promise already made - but a past month on a
+    // live pre-order means someone forgot to push the date or flip the status.
+    // Compared as strings, which works because both are zero-padded YYYY-MM.
+    const currentMonth = now.toISOString().slice(0, 7)
+    if (raw < currentMonth) {
+        warn(
+            `${product.name} is a preorder shipping ${raw}, which has passed - update shipDate or set status=available`,
+        )
+    }
+
     return raw
 }
 

@@ -12,6 +12,7 @@ import { readCombo, readPackaging } from './readPackaging.server'
 import {
     readAddonIds,
     readKind,
+    readShipDate,
     withAddons,
     type CatalogEntry,
 } from './readCatalogMetadata.server'
@@ -113,6 +114,7 @@ async function readProduct(product: Stripe.Product): Promise<CatalogEntry> {
         item_id: product.id,
         kind: readKind(product),
         status,
+        shipDate: readShipDate(product, status),
         banner: await renderBanner(product.metadata.banner),
         ...priceDetails,
         weight: Number(weight),

@@ -32,6 +32,7 @@ function baseProduct(id: string, overrides: Partial<Product> = {}): Product {
         kind: 'product',
         addons: [],
         status: 'available',
+        shipDate: null,
         weight: 200,
         packaging: {
             type: 'bag',

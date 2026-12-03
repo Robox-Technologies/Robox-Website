@@ -5,6 +5,7 @@ import type { Product } from '@/types/shop'
 import {
     readAddonIds,
     readKind,
+    readShipDate,
     withAddons,
     type CatalogEntry,
 } from '../readCatalogMetadata.server'
@@ -44,6 +45,130 @@ describe('readKind', () => {
     })
 })
 
+describe('readShipDate', () => {
+    // A fixed "today" so the past-month warning doesn't depend on when the
+    // suite runs.
+    const NOW = new Date('2026-12-03T00:00:00Z')
+    let warnSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+        warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => {
+        warnSpy.mockRestore()
+    })
+
+    it('reads a preorder month', () => {
+        expect(
+            readShipDate(
+                stripeProduct('Ro/Box V2', { shipDate: '2027-03' }),
+                'preorder',
+                NOW,
+            ),
+        ).toBe('2027-03')
+        expect(warnSpy).not.toHaveBeenCalled()
+    })
+
+    it('trims whitespace from the dashboard', () => {
+        expect(
+            readShipDate(
+                stripeProduct('Ro/Box V2', { shipDate: ' 2027-03 ' }),
+                'preorder',
+                NOW,
+            ),
+        ).toBe('2027-03')
+    })
+
+    it('accepts the current month without warning', () => {
+        expect(
+            readShipDate(
+                stripeProduct('Ro/Box V2', { shipDate: '2026-12' }),
+                'preorder',
+                NOW,
+            ),
+        ).toBe('2026-12')
+        expect(warnSpy).not.toHaveBeenCalled()
+    })
+
+    it('throws when a preorder has no shipDate, naming the product', () => {
+        expect(() =>
+            readShipDate(stripeProduct('Ro/Box V2'), 'preorder', NOW),
+        ).toThrow(/Ro\/Box V2 is a preorder but has no shipDate/)
+    })
+
+    it('treats a blank shipDate on a preorder as missing', () => {
+        expect(() =>
+            readShipDate(
+                stripeProduct('Ro/Box V2', { shipDate: '  ' }),
+                'preorder',
+                NOW,
+            ),
+        ).toThrow(/has no shipDate/)
+    })
+
+    it.each([
+        '2027-3',
+        '2027-13',
+        '2027-00',
+        '03-2027',
+        '2027-03-15',
+        'March 2027',
+    ])('throws on the malformed shipDate %s', (shipDate) => {
+        expect(() =>
+            readShipDate(
+                stripeProduct('Ro/Box V2', { shipDate }),
+                'preorder',
+                NOW,
+            ),
+        ).toThrow(/Invalid shipDate for product Ro\/Box V2/)
+    })
+
+    it('still returns a past month, but warns', () => {
+        expect(
+            readShipDate(
+                stripeProduct('Ro/Box V2', { shipDate: '2026-11' }),
+                'preorder',
+                NOW,
+            ),
+        ).toBe('2026-11')
+        expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringMatching(/Ro\/Box V2 .*2026-11, which has passed/),
+        )
+    })
+
+    it('is null for a product that is not a preorder', () => {
+        expect(
+            readShipDate(stripeProduct('Ro/Box'), 'available', NOW),
+        ).toBeNull()
+        expect(warnSpy).not.toHaveBeenCalled()
+    })
+
+    it('ignores a leftover shipDate on a non-preorder, with a warning', () => {
+        expect(
+            readShipDate(
+                stripeProduct('Ro/Box', { shipDate: '2027-03' }),
+                'available',
+                NOW,
+            ),
+        ).toBeNull()
+        expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringMatching(
+                /Ro\/Box has shipDate 2027-03 but status=available/,
+            ),
+        )
+    })
+
+    it('does not validate a leftover shipDate on a non-preorder', () => {
+        expect(
+            readShipDate(
+                stripeProduct('Ro/Box', { shipDate: 'soon' }),
+                'not-available',
+                NOW,
+            ),
+        ).toBeNull()
+    })
+})
+
 describe('readAddonIds', () => {
     it('is empty when addons is absent', () => {
         expect(readAddonIds(stripeProduct('Ro/Box'))).toEqual([])
@@ -80,6 +205,7 @@ function entry(
             item_id: id,
             kind,
             status: 'available',
+            shipDate: null,
             weight: 200,
             packaging: {
                 type: 'bag',
