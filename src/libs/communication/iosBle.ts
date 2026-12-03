@@ -50,7 +50,7 @@ export class IOSBluetoothCommunication extends BleTransport {
         try {
             this.deviceId = deviceId
             await BleClient.connect(deviceId, this.disconnectedBound)
-            this.read()
+            await this.subscribe()
         } catch (error) {
             this.deviceId = null
             this.resetBuffer()
@@ -71,16 +71,24 @@ export class IOSBluetoothCommunication extends BleTransport {
 
         try {
             await BleClient.connect(this.deviceId, this.disconnectedBound)
-            this.read()
+            await this.subscribe()
         } catch (error) {
             throw new Error(errorMessage(error, 'Could not connect to Ro/Box'))
         }
     }
 
     read(): void {
+        void this.subscribe()
+    }
+
+    /**
+     * Awaited on connect: the firmware check goes out the moment `connect()`
+     * resolves, and a reply that lands before the subscription is lost.
+     */
+    private async subscribe(): Promise<void> {
         if (!this.deviceId) return
 
-        void BleClient.startNotifications(
+        await BleClient.startNotifications(
             this.deviceId,
             SERVICE_UUID,
             CHARACTERISTIC_UUID,
