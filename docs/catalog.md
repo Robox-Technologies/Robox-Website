@@ -182,6 +182,10 @@ new one on the order.
 
 ### Adding a new add-on
 
+`npm run new:product -- "<Stripe name>" [--addon]` creates the local files
+(a placeholder thumbnail and, for a product, its `.mdx`) and prints the
+metadata to set in Stripe.
+
 1. **Test mode:** create the product with `kind=addon`, a price (and
    `currency_options` like the kits, if it should have manual prices),
    `status`, `weight`, packaging keys and a Description. If it travels inside
