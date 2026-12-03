@@ -1,151 +1,123 @@
 name: Deploy
 
-# Both targets live on the same VM:
-#   master              -> /var/www/Robox-Website      (pm2 "server")
-#   develop, epic/astro -> /var/www/Robox-Website-dev  (pm2 "server-dev")
+# Builds in CI and ships a self-contained release to the hardened server; the server never builds.
+#   master             -> robox.com.au      (app "web",     environment "production", needs approval)
+#   epic/astro, develop -> dev.robox.com.au (app "web-dev", environment "development")
 #
-# Required repository secrets:
-#   DEPLOY_SSH_HOST  - the VM's IP address / hostname
-#   DEPLOY_SSH_USER  - SSH username
-#   DEPLOY_SSH_KEY   - private key (full PEM/OpenSSH text, including the header
-#                      and trailer lines) whose public half is in the user's
-#                      ~/.ssh/authorized_keys
-# Optional:
-#   DEPLOY_SSH_PORT        - SSH port (default 22)
-#   DEPLOY_SSH_KNOWN_HOSTS - pinned host key(s) from `ssh-keyscan <host>`; re-run
-#                            that and update the secret if the VM is rebuilt.
-#                            When unset the key is scanned on every deploy.
+# CI reaches the server over Tailscale as an ephemeral tag:ci node: SSH is not open to the internet.
+# Runtime secrets live only on the server in /etc/robox/<app>.env (root, 600). The deploy user
+# cannot read them and this workflow never handles them.
+#
+# Environment secrets (per environment):
+#   DEPLOY_SSH_KEY, DEPLOY_SSH_HOST (Tailscale IP), DEPLOY_SSH_USER (deploy), DEPLOY_SSH_KNOWN_HOSTS
+#   TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET  (Tailscale OAuth client, tag:ci)
+#   STRIPE_SECRET_KEY  build-time product fetch: a READ-ONLY restricted key (products+prices read); live in production, test in development
+# Environment variables (public values inlined into the build):
+#   STRIPE_PUBLISHABLE_KEY, GOOGLE_MAPS_API_KEY, SITE_URL, CMS_URL
 
 on:
     push:
-        branches:
-            - master
-            - develop
-            - epic/astro
+        branches: [master, epic/astro, develop]
     workflow_dispatch:
-        inputs:
-            recreate_pm2:
-                description: 'Delete and re-create the pm2 process instead of restarting it (use when its script path changed)'
-                type: boolean
-                default: false
 
-# Never let two deploys race on the same directory, and never cancel one
-# half-way through a build or restart.
 concurrency:
     group: deploy-${{ github.ref_name == 'master' && 'production' || 'development' }}
     cancel-in-progress: false
 
+permissions:
+    contents: read
+
 jobs:
-    deploy:
-        name: Deploy ${{ github.ref_name }}
-        runs-on: ubuntu-latest
+    build:
+        name: Build ${{ github.ref_name }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
         environment: ${{ github.ref_name == 'master' && 'production' || 'development' }}
         steps:
             - uses: actions/checkout@v5
+              with:
+                  submodules: recursive
 
-            - name: Resolve deploy target
-              id: target
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Install
+              run: npm ci
+
+            - name: Audit production dependencies
+              run: npm audit --omit=dev --audit-level=high
+
+            - name: Build
               env:
-                  BRANCH: ${{ github.ref_name }}
+                  NODE_OPTIONS: --max-old-space-size=6144
+                  STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+                  STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
+                  GOOGLE_MAPS_API_KEY: ${{ vars.GOOGLE_MAPS_API_KEY }}
+                  SITE_URL: ${{ vars.SITE_URL }}
+                  CMS_URL: ${{ vars.CMS_URL }}
+                  FORCE_CACHE: 'true'
               run: |
-                  case "$BRANCH" in
-                      master)
-                          dir=/var/www/Robox-Website
-                          pm2_name=server
-                          ;;
-                      develop | epic/astro)
-                          dir=/var/www/Robox-Website-dev
-                          pm2_name=server-dev
-                          ;;
-                      *)
-                          echo "::error::No deploy target configured for '$BRANCH'"
-                          exit 1
-                          ;;
-                  esac
-                  echo "dir=$dir" >> "$GITHUB_OUTPUT"
-                  echo "pm2_name=$pm2_name" >> "$GITHUB_OUTPUT"
-                  echo "Deploying $BRANCH to $dir (pm2: $pm2_name)"
+                  set -euo pipefail
+                  if [ -f astro.config.ts ] || [ -f astro.config.mjs ]; then
+                      npm run build
+                      OUT="dist"
+                  else
+                      npm run prod:build
+                      OUT="build products.json"
+                  fi
+                  npm prune --omit=dev
+                  tar -czf "$RUNNER_TEMP/release.tgz" $OUT node_modules package.json
+                  ls -lh "$RUNNER_TEMP/release.tgz"
 
-            - name: Configure SSH
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: release
+                  path: ${{ runner.temp }}/release.tgz
+                  retention-days: 7
+
+    deploy:
+        name: Deploy ${{ github.ref_name }}
+        needs: build
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        environment: ${{ github.ref_name == 'master' && 'production' || 'development' }}
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: release
+
+            - name: Join tailnet (ephemeral)
+              uses: tailscale/github-action@v3
+              with:
+                  oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+                  oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+                  tags: tag:ci
+
+            - name: Configure SSH (pinned host key)
               env:
                   SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-                  SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
-                  SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
-                  SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+                  KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
               run: |
-                  for name in SSH_KEY SSH_HOST; do
-                      if [ -z "${!name}" ]; then
-                          echo "::error::Missing secret DEPLOY_${name#SSH_}"
-                          exit 1
-                      fi
-                  done
+                  set -euo pipefail
+                  install -d -m 700 ~/.ssh
+                  printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+                  printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+                  [ -s ~/.ssh/known_hosts ] || { echo "::error::DEPLOY_SSH_KNOWN_HOSTS is empty"; exit 1; }
 
-                  mkdir -p ~/.ssh
-                  chmod 700 ~/.ssh
-                  printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-                  chmod 600 ~/.ssh/deploy_key
-
-                  if [ -n "$SSH_KNOWN_HOSTS" ]; then
-                      printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-                  else
-                      # ssh-keyscan gives up after 5s by default. The VM is small
-                      # enough that a build in flight can keep sshd from answering
-                      # inside that window, which failed the deploy with a bare
-                      # "exit code 1" because the reason went to /dev/null. Wait
-                      # longer, retry, and keep the error text.
-                      echo "::warning::DEPLOY_SSH_KNOWN_HOSTS is not set — trusting the key ssh-keyscan returns"
-                      for attempt in 1 2 3; do
-                          ssh-keyscan -T 20 -p "${SSH_PORT:-22}" "$SSH_HOST" > ~/.ssh/known_hosts || true
-                          [ -s ~/.ssh/known_hosts ] && break
-                          echo "ssh-keyscan returned no host key (attempt $attempt/3)"
-                          [ "$attempt" = 3 ] || sleep 15
-                      done
-                  fi
-
-                  if [ ! -s ~/.ssh/known_hosts ]; then
-                      echo "::error::No host key for the deploy server. It is unreachable on port ${SSH_PORT:-22}, or too loaded to answer — check the VM, then re-run."
-                      exit 1
-                  fi
-                  chmod 600 ~/.ssh/known_hosts
-
-            - name: Build and restart on the server
+            - name: Upload and activate
               env:
                   SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
                   SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-                  SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
-                  BRANCH: ${{ github.ref_name }}
-                  DEPLOY_DIR: ${{ steps.target.outputs.dir }}
-                  PM2_NAME: ${{ steps.target.outputs.pm2_name }}
-                  RECREATE_PM2: ${{ inputs.recreate_pm2 || 'false' }}
+                  APP: ${{ github.ref_name == 'master' && 'web' || 'web-dev' }}
+                  SHA: ${{ github.sha }}
               run: |
-                  ssh \
-                      -i ~/.ssh/deploy_key \
-                      -p "${SSH_PORT:-22}" \
-                      -o StrictHostKeyChecking=yes \
-                      -o IdentitiesOnly=yes \
-                      -o ServerAliveInterval=30 \
-                      "$SSH_USER@$SSH_HOST" \
-                      'bash -s' -- "$BRANCH" "$DEPLOY_DIR" "$PM2_NAME" "$RECREATE_PM2" \
-                      < .github/scripts/remote-deploy.sh
-
-            - name: Summary
-              if: always()
-              env:
-                  BRANCH: ${{ github.ref_name }}
-                  DEPLOY_DIR: ${{ steps.target.outputs.dir }}
-                  PM2_NAME: ${{ steps.target.outputs.pm2_name }}
-                  RESULT: ${{ job.status }}
-              run: |
-                  {
-                      echo "### Deploy \`$RESULT\`"
-                      echo
-                      echo "| | |"
-                      echo "|---|---|"
-                      echo "| Branch | \`$BRANCH\` |"
-                      echo "| Commit | \`${GITHUB_SHA:0:7}\` |"
-                      echo "| Directory | \`$DEPLOY_DIR\` |"
-                      echo "| pm2 process | \`$PM2_NAME\` |"
-                  } >> "$GITHUB_STEP_SUMMARY"
+                  set -euo pipefail
+                  SSH_OPTS="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+                  scp $SSH_OPTS release.tgz "$SSH_USER@$SSH_HOST:/srv/robox/$APP/incoming/$SHA.tgz"
+                  ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "/usr/local/bin/robox-activate $APP $SHA"
+                  echo "### Deployed \`${SHA:0:7}\` to \`$APP\`" >> "$GITHUB_STEP_SUMMARY"
 
             - name: Clean up SSH key
               if: always()
