@@ -67,6 +67,19 @@ type CartLike = Record<string, number> | CartItems
  * `{ quantity }` but older payloads sent a bare number. Anything non-finite
  * becomes 0 and is dropped, so a hand-crafted request can't smuggle in a NaN.
  */
+/**
+ * A checkout request that can't be priced as sent: an unknown or unavailable
+ * product, more of an add-on than the order allows, a missing postcode. The
+ * customer's request is at fault, not the server, so the actions report it as
+ * a 400 with this message rather than a 500.
+ *
+ * Its own class rather than Astro's `ActionError` so this module stays free of
+ * `astro:actions` and can be unit-tested on its own.
+ */
+export class CheckoutInputError extends Error {
+    override name = 'CheckoutInputError'
+}
+
 function readQuantity(value: number | { quantity: number }): number {
     const quantity = typeof value === 'number' ? value : value.quantity
     return Number.isFinite(quantity) ? Math.floor(quantity) : 0
@@ -95,7 +108,7 @@ async function resolveEntries(cart: CartLike): Promise<ResolvedEntry[]> {
 
     const sanitized = sanitizeCart(cart)
     if (sanitized.length === 0) {
-        throw new Error('At least one product is required')
+        throw new CheckoutInputError('At least one product is required')
     }
 
     const entries = sanitized.map(({ productKey, quantity }) => {
@@ -103,11 +116,13 @@ async function resolveEntries(cart: CartLike): Promise<ResolvedEntry[]> {
             byInternalName.get(productKey) ?? byItemId.get(productKey)
 
         if (!product) {
-            throw new Error(`Unknown product ${productKey}`)
+            throw new CheckoutInputError(`Unknown product ${productKey}`)
         }
 
         if (product.status === 'not-available') {
-            throw new Error(`Product ${product.internalName} is unavailable`)
+            throw new CheckoutInputError(
+                `Product ${product.internalName} is unavailable`,
+            )
         }
 
         return {
@@ -151,14 +166,14 @@ function assertAddonsAllowed(entries: ResolvedEntry[], catalog: Product[]) {
         const offeredBy = catalog
             .filter((product) => product.addons.includes(excess.addon))
             .map((product) => product.name)
-        throw new Error(
+        throw new CheckoutInputError(
             offeredBy.length > 0
                 ? `${name} can only be bought with ${offeredBy.join(' or ')}`
                 : `${name} can't be bought on its own`,
         )
     }
 
-    throw new Error(
+    throw new CheckoutInputError(
         `${name} x ${excess.quantity} exceeds the ${excess.max} allowed for this order`,
     )
 }
@@ -183,11 +198,15 @@ export async function calculateCheckoutTotals(
         const requiresPostcode = country === DOMESTIC_COUNTRY_CODE
 
         if (!country) {
-            throw new Error('Country is required when requesting shipping')
+            throw new CheckoutInputError(
+                'Country is required when requesting shipping',
+            )
         }
 
         if (requiresPostcode && !postcode) {
-            throw new Error('Postcode is required for domestic shipping')
+            throw new CheckoutInputError(
+                'Postcode is required for domestic shipping',
+            )
         }
 
         const catalogById = new Map(
@@ -234,7 +253,9 @@ export async function calculateCheckoutTotals(
     const totalCents = subtotalCents + shippingCents
 
     if (totalCents < MIN_CHARGE_CENTS) {
-        throw new Error('Validated total is below minimum charge amount')
+        throw new CheckoutInputError(
+            'Validated total is below minimum charge amount',
+        )
     }
 
     return {

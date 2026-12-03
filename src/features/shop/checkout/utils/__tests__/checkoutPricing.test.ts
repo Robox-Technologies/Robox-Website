@@ -87,3 +87,16 @@ describe('resolveCartEntries add-on rules', () => {
         expect(entries).toHaveLength(2)
     })
 })
+
+describe('checkout input errors', () => {
+    it('marks a bad request as the customer’s, so the action answers 400', async () => {
+        const { CheckoutInputError } = await import('../checkoutPricing.server')
+        await expect(
+            resolveCartEntries(cart({ nonsense: 1 })),
+        ).rejects.toBeInstanceOf(CheckoutInputError)
+
+        await expect(
+            resolveCartEntries(cart({ robox: 1, toolbox: 2 })),
+        ).rejects.toBeInstanceOf(CheckoutInputError)
+    })
+})
