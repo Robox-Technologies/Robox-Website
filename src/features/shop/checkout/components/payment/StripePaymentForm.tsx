@@ -71,6 +71,7 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
         const result = await checkout.confirm({
             expressCheckoutConfirmEvent: event,
         })
+        // Kept for every wallet error: nothing else on the page shows one.
         if (result.type === 'error') {
             setMessage(result.error.message)
         }
@@ -90,7 +91,11 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
         // need no redirect.
         const result = await checkout.confirm()
 
-        if (result.type === 'error') {
+        // A decline (`paymentFailed`) is already shown by the Payment Element,
+        // under the card it's about - repeating it here showed it twice. Only
+        // what the element can't show (a network error, an expired session)
+        // needs saying here.
+        if (result.type === 'error' && result.error.code !== 'paymentFailed') {
             setMessage(result.error.message)
         }
 
@@ -201,7 +206,9 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
                 )}
 
                 <ContactDetailsElement />
-                <PaymentElement />
+                {/* Editing the payment details is the customer acting on the
+                    error, so it shouldn't linger beside a corrected card. */}
+                <PaymentElement onChange={() => setMessage(null)} />
                 {message ? (
                     <p className="mb-0 text-sm text-red-600" role="alert">
                         {message}
