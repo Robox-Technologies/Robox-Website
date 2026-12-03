@@ -145,31 +145,6 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
                     session has no alternative currencies. */}
                 <CurrencySelectorElement />
 
-                <div className="flex items-start gap-2">
-                    <input
-                        type="checkbox"
-                        id="termsConsent"
-                        required
-                        checked={termsAccepted}
-                        onChange={(event) =>
-                            setTermsAccepted(event.currentTarget.checked)
-                        }
-                        className="mt-1.5 h-4 w-4 shrink-0"
-                    />
-                    <label htmlFor="termsConsent" className="text-base">
-                        I agree to the{' '}
-                        <a
-                            href="/tos"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline"
-                        >
-                            Consumer Terms of Sale
-                        </a>{' '}
-                        for this purchase.
-                    </label>
-                </div>
-
                 {/* The wallets are mounted only once the terms are accepted.
                     The Checkout-Sessions Express Checkout Element has no
                     pre-sheet `onClick` hook, so the alternative was letting a
@@ -200,7 +175,7 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
                     </>
                 ) : (
                     <p className="mb-0 text-sm text-gray-600">
-                        Agree to the terms above to pay with Apple Pay, Google
+                        Agree to the terms below to pay with Apple Pay, Google
                         Pay or Link.
                     </p>
                 )}
@@ -214,6 +189,35 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
                         {message}
                     </p>
                 ) : null}
+                {/* Last thing before paying, so it's read as the agreement it
+                    is. Required for every way to pay: the card button stays
+                    disabled and the submit handler refuses without it, and the
+                    wallets above aren't mounted until it's ticked. */}
+                <div className="mt-4 flex items-start gap-2">
+                    <input
+                        type="checkbox"
+                        id="termsConsent"
+                        required
+                        checked={termsAccepted}
+                        onChange={(event) =>
+                            setTermsAccepted(event.currentTarget.checked)
+                        }
+                        className="mt-1.5 h-4 w-4 shrink-0"
+                    />
+                    <label htmlFor="termsConsent" className="text-base">
+                        I agree to the{' '}
+                        <a
+                            href="/tos"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline"
+                        >
+                            Consumer Terms of Sale
+                        </a>{' '}
+                        for this purchase.
+                    </label>
+                </div>
+
                 {/* `.ctaButton.pill` + `#submit`: full-width 50px pill, pushed to
                     the bottom of the form and greyed out until it's usable. */}
                 <button
