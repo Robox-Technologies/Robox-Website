@@ -14,7 +14,7 @@ vi.mock('@/utils/server/stripe/shippingProduct.server', () => ({
 }))
 
 vi.mock('@/utils/server/stripe/resolveBilling.server', () => ({
-    resolveBilling: async () => ({
+    resolveBilling: () => ({
         name: 'Ada Lovelace',
         address: '42 Analytical Engine Way\nMelbourne VIC 3000\nAustralia',
         billing: 'Visa\nEnding in ••••4242',
@@ -64,13 +64,15 @@ function session({
                 },
             ],
         },
-        payment_intent: {
-            id: 'pi_123',
-            metadata: { shippingService: 'Express shipping' },
-        },
+        payment_intent: 'pi_123',
+        // Recorded on the session at creation; the webhook can't read the intent.
+        metadata: { shippingService: 'Express shipping' },
         livemode: true,
     } as unknown as Stripe.Checkout.Session
 }
+
+/** The webhook's charge: where the order id, address and card now come from. */
+const charge = { payment_intent: 'pi_123' } as unknown as Stripe.Charge
 
 beforeEach(() => {
     resolveShippingProductId.mockClear()
@@ -78,7 +80,7 @@ beforeEach(() => {
 
 describe('buildEmailOrderData', () => {
     it('bills postage as the shipping row, not as an item', async () => {
-        const data = await buildEmailOrderData(session())
+        const data = await buildEmailOrderData(session(), charge)
 
         expect(data.items).toEqual([
             { name: 'Ro/Box', quantity: 1, subtotal: 'AU$35.00' },
@@ -91,6 +93,7 @@ describe('buildEmailOrderData', () => {
     it('does the same when the product was not expanded', async () => {
         const data = await buildEmailOrderData(
             session({ expandProduct: false }),
+            charge,
         )
 
         expect(data.items).toEqual([
@@ -101,15 +104,20 @@ describe('buildEmailOrderData', () => {
     })
 
     it('does not go looking for the product id when it does not need it', async () => {
-        await buildEmailOrderData(session())
+        await buildEmailOrderData(session(), charge)
         expect(resolveShippingProductId).not.toHaveBeenCalled()
     })
 
+    it('takes the order id from the charge', async () => {
+        const data = await buildEmailOrderData(session(), charge)
+        expect(data.orderId).toBe('pi_123')
+    })
+
     it('marks a sandbox payment', async () => {
-        const live = await buildEmailOrderData(session())
+        const live = await buildEmailOrderData(session(), charge)
         expect(live.testMode).toBe(false)
 
         const sandbox = { ...session(), livemode: false }
-        expect((await buildEmailOrderData(sandbox)).testMode).toBe(true)
+        expect((await buildEmailOrderData(sandbox, charge)).testMode).toBe(true)
     })
 })

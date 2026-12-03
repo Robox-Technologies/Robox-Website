@@ -20,18 +20,13 @@ export const getCheckoutStatus = defineAction({
     async handler({ sessionId }, context) {
         enforceRateLimit(context, { name: 'getCheckoutStatus', max: 90 })
 
-        const session = await stripeAPI.checkout.sessions.retrieve(sessionId, {
-            expand: ['payment_intent'],
-        })
+        // Not expanded: the server's restricted key reads Checkout Sessions only, with no
+        // PaymentIntents access, so the outcome is worked out from the session itself.
+        const session = await stripeAPI.checkout.sessions.retrieve(sessionId)
 
         const owner = readCheckoutOwner(context)
         const isOwner =
             Boolean(owner) && session.metadata?.[CHECKOUT_OWNER_KEY] === owner
-
-        const intent =
-            typeof session.payment_intent === 'string'
-                ? null
-                : session.payment_intent
 
         let outcome: CheckoutOutcome
         if (session.status === 'expired') {
@@ -44,19 +39,12 @@ export const getCheckoutStatus = defineAction({
                 session.payment_status === 'no_payment_required'
                     ? 'succeeded'
                     : 'processing'
-        } else if (intent?.status === 'succeeded') {
-            outcome = 'succeeded'
-        } else if (
-            intent?.status === 'processing' ||
-            intent?.status === 'requires_action'
-        ) {
-            outcome = 'processing'
-        } else if (intent?.last_payment_error) {
-            // Open session with a failed attempt: a redirect method that didn't go through.
-            // Card declines are reported inline by `confirm` and never reach here.
-            outcome = 'failed'
         } else {
-            outcome = 'processing'
+            // Still open at the return URL: a redirect method (bank, wallet) came back
+            // without completing, so the attempt failed or was cancelled. A payment that
+            // goes through completes the session before Stripe redirects back here. Card
+            // declines are reported inline by `confirm` and never reach this page.
+            outcome = 'failed'
         }
 
         return {

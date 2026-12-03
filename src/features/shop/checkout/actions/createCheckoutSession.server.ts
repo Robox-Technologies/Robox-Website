@@ -95,6 +95,21 @@ export const createCheckoutSession = defineAction({
             throw new Error('No shipping service available for this address')
         }
 
+        // Everything the order emails need, on both the session and the intent. The webhook
+        // reads it off the session: the server's restricted key has no PaymentIntents access.
+        const orderMetadata: Record<string, string> = {
+            [CHECKOUT_OWNER_KEY]: owner,
+            products: productsMetadata,
+            // The same cart in words, because an id tells you nothing when
+            // you are looking at a payment in the dashboard.
+            productSummary,
+            subtotalCents: totals.subtotalCents.toString(),
+            shippingCents: chosen.amountCents.toString(),
+            shippingService: chosen.label,
+            // What's physically being sent, so a consignment can be raised off the payment.
+            ...(totals.shipment ? shipmentToMetadata(totals.shipment) : {}),
+        }
+
         const session = await stripeAPI.checkout.sessions.create({
             ui_mode: 'elements',
             mode: 'payment',
@@ -118,29 +133,13 @@ export const createCheckoutSession = defineAction({
             ],
             allow_promotion_codes: true,
             return_url: `${context.url.origin}/shop/checkout/status?session_id={CHECKOUT_SESSION_ID}`,
-            metadata: {
-                [CHECKOUT_OWNER_KEY]: owner,
-                products: productsMetadata,
-                // The same cart in words, because an id tells you nothing when
-                // you are looking at a payment in the dashboard.
-                productSummary,
-            },
+            metadata: orderMetadata,
             payment_intent_data: {
                 // The address from step one, so the receipt doesn't read the payment method's.
+                // Stripe copies it onto the charge, which is where the webhook picks it up.
                 shipping,
-                // On the intent because the emails run off `payment_intent.succeeded`.
-                metadata: {
-                    [CHECKOUT_OWNER_KEY]: owner,
-                    products: productsMetadata,
-                    productSummary,
-                    subtotalCents: totals.subtotalCents.toString(),
-                    shippingCents: chosen.amountCents.toString(),
-                    shippingService: chosen.label,
-                    // What's physically being sent, so a consignment can be raised off the payment.
-                    ...(totals.shipment
-                        ? shipmentToMetadata(totals.shipment)
-                        : {}),
-                },
+                // Also on the intent, so the order reads the same from the payment in the dashboard.
+                metadata: orderMetadata,
             },
         })
 

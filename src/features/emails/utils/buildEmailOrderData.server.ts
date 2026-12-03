@@ -27,7 +27,7 @@ export interface EmailOrderData {
 }
 
 /**
- * The packing plan recorded on the PaymentIntent. Read back rather than re-planned,
+ * The packing plan recorded at checkout (session and intent metadata). Read back rather than re-planned,
  * since the metadata is the only record of what the postage was quoted on.
  */
 function toPackingSummary(
@@ -48,18 +48,20 @@ function toPackingSummary(
 }
 
 /**
- * Turns a completed Checkout Session into the strings the order emails render.
- * Everything comes off the session, in its own currency, so the receipt can't
- * disagree with the summary the customer saw.
+ * Turns a Checkout Session and the charge from the webhook into the strings the order
+ * emails render. Everything comes off the session, in its own currency, so the receipt
+ * can't disagree with the summary the customer saw; the charge supplies the address and
+ * payment method, so nothing needs PaymentIntents access.
  */
 export async function buildEmailOrderData(
     session: Stripe.Checkout.Session,
+    charge: Stripe.Charge,
 ): Promise<EmailOrderData> {
     const currency = session.currency ?? 'aud'
     const money = (minorUnits: number) =>
         formatMoney(minorUnits, currency, { forceCents: true })
 
-    const { name, address, billing } = await resolveBilling(session)
+    const { name, address, billing } = resolveBilling(session, charge)
 
     const date = new Date().toLocaleDateString('en-AU', {
         year: 'numeric',
@@ -68,9 +70,12 @@ export async function buildEmailOrderData(
     })
 
     const paymentIntentId =
-        typeof session.payment_intent === 'string'
+        (typeof charge.payment_intent === 'string'
+            ? charge.payment_intent
+            : charge.payment_intent?.id) ??
+        (typeof session.payment_intent === 'string'
             ? session.payment_intent
-            : session.payment_intent?.id
+            : session.payment_intent?.id)
 
     // Postage rides in as a line item (see `createCheckoutSession`), so it has to be
     // told apart from what the customer ordered.
@@ -105,13 +110,10 @@ export async function buildEmailOrderData(
     // the row when one actually applied.
     const discountMinor = session.total_details?.amount_discount ?? 0
 
-    // Recorded on the intent at session creation; the postage line item carries only an amount.
-    const intent =
-        typeof session.payment_intent === 'string'
-            ? null
-            : session.payment_intent
+    // Recorded on the session (and intent) at creation; the postage line item carries only an amount.
+    const metadata = session.metadata
     const shippingMethod =
-        intent?.metadata?.shippingService ||
+        metadata?.shippingService ||
         // Older orders carried the service on the shipping rate itself.
         (session.shipping_cost?.shipping_rate &&
         typeof session.shipping_cost.shipping_rate !== 'string'
@@ -136,7 +138,7 @@ export async function buildEmailOrderData(
         total: money(session.amount_total ?? 0),
         address,
         billing,
-        packing: toPackingSummary(intent?.metadata),
+        packing: toPackingSummary(metadata),
         // `livemode` is which set of keys took the payment, so it can't drift from a hostname.
         testMode: !session.livemode,
     }

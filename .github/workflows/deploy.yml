@@ -1,8 +1,8 @@
 name: Deploy
 
 # Builds in CI and ships a self-contained release to the hardened server; the server never builds.
-#   master             -> robox.com.au      (app "web",     environment "production", needs approval)
-#   epic/astro, develop -> dev.robox.com.au (app "web-dev", environment "development")
+#   push to epic/astro                 -> robox.com.au     (app "web",     environment "production", needs approval)
+#   "Run workflow", target=development -> dev.robox.com.au (app "web-dev", environment "development", Stripe test keys)
 #
 # CI reaches the server over Tailscale as an ephemeral tag:ci node: SSH is not open to the internet.
 # Runtime secrets live only on the server in /etc/robox/<app>.env (root, 600). The deploy user
@@ -11,17 +11,23 @@ name: Deploy
 # Environment secrets (per environment):
 #   DEPLOY_SSH_KEY, DEPLOY_SSH_HOST (Tailscale IP), DEPLOY_SSH_USER (deploy), DEPLOY_SSH_KNOWN_HOSTS
 #   TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET  (Tailscale OAuth client, tag:ci)
-#   STRIPE_SECRET_KEY  build-time product fetch: a READ-ONLY restricted key (products+prices read); live in production, test in development
+#   STRIPE_SECRET_KEY  build-time product fetch: a READ-ONLY restricted key (Products + Prices: read); live in production, test in development
 # Environment variables (public values inlined into the build):
 #   STRIPE_PUBLISHABLE_KEY, GOOGLE_MAPS_API_KEY, SITE_URL, CMS_URL
 
 on:
     push:
-        branches: [master, epic/astro, develop]
+        branches: [epic/astro]
     workflow_dispatch:
+        inputs:
+            target:
+                description: 'Where to deploy the selected branch'
+                type: choice
+                options: [development, production]
+                default: development
 
 concurrency:
-    group: deploy-${{ github.ref_name == 'master' && 'production' || 'development' }}
+    group: deploy-${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'development') && 'development' || 'production' }}
     cancel-in-progress: false
 
 permissions:
@@ -32,7 +38,7 @@ jobs:
         name: Build ${{ github.ref_name }}
         runs-on: ubuntu-24.04
         timeout-minutes: 30
-        environment: ${{ github.ref_name == 'master' && 'production' || 'development' }}
+        environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'development') && 'development' || 'production' }}
         steps:
             - uses: actions/checkout@v5
               with:
@@ -82,7 +88,7 @@ jobs:
         needs: build
         runs-on: ubuntu-24.04
         timeout-minutes: 15
-        environment: ${{ github.ref_name == 'master' && 'production' || 'development' }}
+        environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'development') && 'development' || 'production' }}
         steps:
             - uses: actions/download-artifact@v4
               with:
@@ -110,7 +116,7 @@ jobs:
               env:
                   SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
                   SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-                  APP: ${{ github.ref_name == 'master' && 'web' || 'web-dev' }}
+                  APP: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'development') && 'web-dev' || 'web' }}
                   SHA: ${{ github.sha }}
               run: |
                   set -euo pipefail

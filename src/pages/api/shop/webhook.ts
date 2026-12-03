@@ -7,25 +7,30 @@ import { sendOrderEmail } from '@/features/emails/utils/sendOrderEmail.server'
 const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET
 
 /**
- * The session, with everything the order emails read. Re-fetched rather than taken from
- * the event payload, which carries no expansions; `line_items.data.price.product` is
- * four levels deep, which is Stripe's cap.
+ * The session, with the line items the order emails list. Re-fetched rather than taken
+ * from an event, which carries no expansions; `line_items.data.price.product` is four
+ * levels deep, which is Stripe's cap.
+ *
+ * Only Checkout Sessions and Products are read here. Customer, payment-method and address
+ * details come in on the webhook's charge, so the server's restricted Stripe key needs no
+ * PaymentIntents, PaymentMethods, Charges or Customers access.
  */
 function loadSession(id: string): Promise<Stripe.Checkout.Session> {
     return stripeAPI.checkout.sessions.retrieve(id, {
-        expand: [
-            'line_items',
-            'line_items.data.price.product',
-            'payment_intent',
-            'payment_intent.payment_method',
-        ],
+        expand: ['line_items', 'line_items.data.price.product'],
     })
 }
 
-/** A failed payment fires no `checkout.session.*` event, so find the session from the intent. */
-async function findSessionForIntent(
-    paymentIntentId: string,
+/** The Checkout Session a charge was paid through, or null for a charge made elsewhere. */
+async function findSessionForCharge(
+    charge: Stripe.Charge,
 ): Promise<Stripe.Checkout.Session | null> {
+    const paymentIntentId =
+        typeof charge.payment_intent === 'string'
+            ? charge.payment_intent
+            : charge.payment_intent?.id
+    if (!paymentIntentId) return null
+
     // Only the id: `data.line_items.data.price.product` is five levels, past Stripe's cap,
     // so `loadSession` re-reads it.
     const sessions = await stripeAPI.checkout.sessions.list({
@@ -75,47 +80,32 @@ export const POST = (async ({ request }) => {
     // only runs once the signature above has been verified.
     try {
         switch (event.type) {
-            // Checkout finished. Delayed methods are closed out later by `async_payment_*`.
-            case 'checkout.session.completed':
-            case 'checkout.session.async_payment_succeeded': {
-                const session = await loadSession(event.data.object.id)
-                if (session.payment_status === 'unpaid') {
-                    // A delayed method still clearing. Saying "thank you, it's
-                    // paid" now would be wrong; the async event follows.
-                    console.log(
-                        '[stripe-webhook] session unpaid, awaiting async result',
+            // Money taken, or an attempt refused. Both carry the payment method, billing
+            // details and shipping address, so nothing else about the customer is fetched.
+            // Delayed methods (e.g. BECS) only send `charge.succeeded` once the funds clear,
+            // so "thank you, it's paid" is never early. `charge.pending` needs no email.
+            case 'charge.succeeded':
+            case 'charge.failed': {
+                const charge = event.data.object
+                const session = await findSessionForCharge(charge)
+                if (!session) {
+                    // Not one of ours, or a charge created outside checkout.
+                    console.warn(
+                        '[stripe-webhook] no checkout session for charge',
+                        charge.id,
                     )
                     break
                 }
-                await sendOrderEmail(session, true)
-                break
-            }
-
-            case 'checkout.session.async_payment_failed': {
                 await sendOrderEmail(
-                    await loadSession(event.data.object.id),
-                    false,
+                    session,
+                    charge,
+                    event.type === 'charge.succeeded',
                 )
                 break
             }
 
-            case 'payment_intent.payment_failed': {
-                const session = await findSessionForIntent(event.data.object.id)
-                if (!session) {
-                    // Not one of ours, or an intent created outside checkout.
-                    console.warn(
-                        '[stripe-webhook] no session for failed intent',
-                        event.data.object.id,
-                    )
-                    break
-                }
-                await sendOrderEmail(session, false)
-                break
-            }
-
-            // An abandoned cart, 24 hours on. Nothing was charged and nothing
-            // was promised, so there is nothing to tell the customer.
-            case 'checkout.session.expired':
+            // Anything else the endpoint is subscribed to needs no action.
+            default:
                 break
         }
     } catch (error) {
