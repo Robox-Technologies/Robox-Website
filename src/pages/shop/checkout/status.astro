@@ -75,6 +75,30 @@ const socials = [
                 </a>
             </div>
 
+            <!--
+                The lookup failed, not the payment: the order may well be
+                paid, so this mustn't read as a failure or send them to pay
+                again.
+            -->
+            <div id="status-unknown" hidden>
+                <svg
+                    class="mx-auto mb-4 h-12 w-12 text-black"
+                    viewBox={alertIcon.viewBox}
+                    aria-hidden="true"
+                >
+                    <path d={alertIcon.d} fill="currentColor"></path>
+                </svg>
+                <h1>We couldn't check your order</h1>
+                <h2 class="status-body">
+                    Please don't pay again. If your payment went through, you'll
+                    get a confirmation email shortly. Not sure? Email us at{' '}
+                    <a href="mailto:hello@robox.com.au" class="underline">hello@robox.com.au</a>.
+                </h2>
+                <a href="" class="button-interactive cta-button">
+                    Check again
+                </a>
+            </div>
+
             <div id="status-success" hidden>
                 <h1>Thank you!</h1>
                 <h2 class="status-body">
@@ -167,10 +191,16 @@ const socials = [
     const POLL_INTERVAL_MS = 1000
     /** Stop re-polling a still-processing order after a minute. */
     const MAX_POLLS = 60
+    /**
+     * Lookup errors in a row before giving up on checking. A single one is
+     * usually a blip (or the rate limit), and the poll carries on.
+     */
+    const MAX_LOOKUP_ERRORS = 5
 
     const panels = {
         loading: document.getElementById('status-loading'),
         failure: document.getElementById('status-failure'),
+        unknown: document.getElementById('status-unknown'),
         success: document.getElementById('status-success'),
     }
 
@@ -221,13 +251,26 @@ const socials = [
             // The status is read on the server: the session id is not a secret,
             // but the secret key needed to resolve it is, and the customer's
             // email only comes back if their checkout cookie owns this order.
+            let lookupErrors = 0
             for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
                 const result = await actions.getCheckoutStatus({ sessionId })
 
+                // A failed lookup says nothing about the payment, so it never
+                // shows "Payment failed" or clears the cart - the order could
+                // be paid.
                 if (result.error) {
-                    showFailure(result.error.message)
-                    return
+                    lookupErrors++
+                    if (lookupErrors >= MAX_LOOKUP_ERRORS) {
+                        console.warn(
+                            `Order status lookup failed: ${result.error.message}`,
+                        )
+                        show('unknown')
+                        return
+                    }
+                    await sleep(POLL_INTERVAL_MS)
+                    continue
                 }
+                lookupErrors = 0
 
                 const { outcome, email, shipsBy } = result.data
 
