@@ -1,6 +1,7 @@
 import { getAllProducts } from '@/utils/server/stripe/getAllProducts.server'
 import type { CartItems } from '@/features/shop/cart/types/cart'
 import { findAddonExcess } from '@/features/shop/cart/utils/addons'
+import { CART_MAX_QUANTITY } from '@/features/shop/cart/utils/quantity'
 import type { Product } from '@/types/shop'
 import {
     estimateFor,
@@ -135,8 +136,37 @@ async function resolveEntries(cart: CartLike): Promise<ResolvedEntry[]> {
         }
     })
 
+    assertQuantitiesAllowed(entries)
     assertAddonsAllowed(entries, allProducts)
     return entries
+}
+
+/**
+ * Refuses more than the cart's per-line limit of any one product. The cart
+ * stepper stops at the same number, so only a hand-crafted request gets here -
+ * and without this, one could price thousands of units and have each turned
+ * into parcels and Australia Post quotes.
+ *
+ * Totalled per product rather than per line, so the same product sent under
+ * both its cart key and its Stripe id can't get twice the limit.
+ */
+function assertQuantitiesAllowed(entries: ResolvedEntry[]) {
+    const totals = new Map<string, { product: Product; quantity: number }>()
+    for (const { product, quantity } of entries) {
+        const total = totals.get(product.item_id)
+        totals.set(product.item_id, {
+            product,
+            quantity: (total?.quantity ?? 0) + quantity,
+        })
+    }
+
+    for (const { product, quantity } of totals.values()) {
+        if (quantity > CART_MAX_QUANTITY) {
+            throw new CheckoutInputError(
+                `${product.name} x ${quantity} exceeds the ${CART_MAX_QUANTITY} allowed per order. For larger orders, email hello@robox.com.au`,
+            )
+        }
+    }
 }
 
 /**

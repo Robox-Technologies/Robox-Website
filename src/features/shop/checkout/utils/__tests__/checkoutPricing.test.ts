@@ -95,6 +95,34 @@ describe('resolveCartEntries add-on rules', () => {
     })
 })
 
+describe('resolveCartEntries quantity limit', () => {
+    it('accepts the cart limit', async () => {
+        const entries = await resolveCartEntries(cart({ spares: 99 }))
+        expect(entries[0]?.quantity).toBe(99)
+    })
+
+    it('refuses more than the cart limit, pointing at bulk orders', async () => {
+        await expect(
+            resolveCartEntries(cart({ spares: 5000 })),
+        ).rejects.toThrow(
+            'Spares x 5000 exceeds the 99 allowed per order. For larger orders, email hello@robox.com.au',
+        )
+    })
+
+    it('counts a product sent under both its cart key and its Stripe id', async () => {
+        await expect(
+            resolveCartEntries(cart({ spares: 60, prod_spares: 60 })),
+        ).rejects.toThrow('Spares x 120 exceeds the 99 allowed per order')
+    })
+
+    it('is a customer error, so the action answers 400', async () => {
+        const { CheckoutInputError } = await import('../checkoutPricing.server')
+        await expect(
+            resolveCartEntries(cart({ spares: 100 })),
+        ).rejects.toBeInstanceOf(CheckoutInputError)
+    })
+})
+
 describe('describeCartForHumans', () => {
     it('marks pre-order lines with the month they ship', async () => {
         expect(
