@@ -21,7 +21,7 @@ export default function ProductCard({
     product,
     absolute,
 }: ProductCardProps) {
-    const status = formatStatus(product.status)
+    const status = formatStatus(product)
     return (
         // Same behaviour as the shop's own product cards: the whole card is the
         // link, and the pill inside it is a label the card drives.
