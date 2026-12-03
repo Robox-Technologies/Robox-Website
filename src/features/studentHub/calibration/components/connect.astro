@@ -156,7 +156,8 @@ const isIOSBuild = process.env.IOS_BUILD === 'true';
 
         function updateUI(state: PicoState) {
             const statusKey = `${state.connectionStatus}:${state.firmwareStatus}`;
-            if (statusKey !== lastStatus) {
+            // Both editor dialogs stay mounted while closed: only log for the one on screen.
+            if (statusKey !== lastStatus && isActive()) {
                 lastStatus = statusKey;
                 debug("Connection state changed", {
                     connectionStatus: state.connectionStatus,

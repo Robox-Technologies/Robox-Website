@@ -118,10 +118,12 @@ export function wireColorCalibration(options: ColorCalibrationOptions): void {
 
         if (!connected) {
             const connectionWasActive = wasConnected
-            debug('Colour calibration connection lost', {
-                previousConnection: connectionWasActive,
-                status: state.connectionStatus,
-            })
+            if (isActiveStage()) {
+                debug('Colour calibration connection lost', {
+                    previousConnection: connectionWasActive,
+                    status: state.connectionStatus,
+                })
+            }
             // Nothing is going to answer a request sent to a Ro/Box that's no longer there.
             if (waitingForResult) finish(() => {})
             colorModeRefused = false
@@ -141,7 +143,7 @@ export function wireColorCalibration(options: ColorCalibrationOptions): void {
         }
 
         wasConnected = true
-        debug('Colour calibration connection ready')
+        if (isActiveStage()) debug('Colour calibration connection ready')
     }
 
     pico.on('stateChange', updateConnectionUI)
