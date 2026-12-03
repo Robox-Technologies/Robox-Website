@@ -66,6 +66,11 @@ export default function ProductCartModal({
             ref={dialogRef}
             trigger={(setIsOpen) => (
                 <OpenElement
+                    buttonLabel={
+                        product.status === 'preorder'
+                            ? 'Pre-order'
+                            : 'Add to Cart'
+                    }
                     quantity={quantity}
                     setQuantity={setQuantity}
                     setIsOpen={setIsOpen}
@@ -159,6 +164,7 @@ export default function ProductCartModal({
 }
 
 function OpenElement({
+    buttonLabel,
     quantity,
     setQuantity,
     setIsOpen,
@@ -166,6 +172,7 @@ function OpenElement({
     products,
     picker,
 }: {
+    buttonLabel: string
     quantity: number
     setQuantity: Dispatch<SetStateAction<number>>
     setIsOpen: Dispatch<SetStateAction<boolean>>
@@ -198,6 +205,7 @@ function OpenElement({
             </form>
             {picker}
             <AddToCartButton
+                label={buttonLabel}
                 type="submit"
                 form="add-to-cart"
                 setIsOpen={setIsOpen}

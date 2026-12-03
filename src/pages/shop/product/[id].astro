@@ -7,6 +7,7 @@ import Article from '@/components/article/Article'
 import Carousel from '@/features/catalog/components/Carousel'
 import ProductCartModal from '@/components/shop/purchase/ProductCartModal'
 import { formatStatus } from '@/features/catalog/utils/formatStatus'
+import { formatShipDate } from '@/features/catalog/utils/formatShipDate'
 import { formatPrice } from '@/utils/formatPrice'
 import { toDescription } from '@/data/seo'
 
@@ -153,6 +154,17 @@ const metaDescription = toDescription(
                         image={images[0].src}
                         client:only="react"
                     />
+                    {
+                        /* Rendered here rather than in the island so it's in
+                           the page from the first paint, not after hydration. */
+                        product.shipDate && (
+                            <p class="text-base text-gray-600 my-0">
+                                This is a pre-order: you'll be charged at
+                                checkout, and it ships in{' '}
+                                {formatShipDate(product.shipDate)}.
+                            </p>
+                        )
+                    }
                 </div>
             </div>
         </div>

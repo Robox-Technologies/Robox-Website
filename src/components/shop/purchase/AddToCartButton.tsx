@@ -3,9 +3,12 @@ import Button from '@/components/button'
 
 export default function AddToCartButton({
     setIsOpen,
+    label = 'Add to Cart',
     ...props
 }: {
     setIsOpen: Dispatch<SetStateAction<boolean>>
+    /** "Pre-order" for a pre-order, so the button says what buying it means. */
+    label?: string
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
     return (
         <Button
@@ -13,7 +16,7 @@ export default function AddToCartButton({
             onClick={() => setIsOpen(true)}
             {...props}
         >
-            Add to Cart
+            {label}
         </Button>
     )
 }
