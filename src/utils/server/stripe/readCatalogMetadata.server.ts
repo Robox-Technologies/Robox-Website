@@ -1,4 +1,5 @@
 import type { Stripe } from 'stripe'
+import { isShipDate } from '@/features/catalog/utils/formatShipDate'
 import type {
     BannerColor,
     Product,
@@ -55,9 +56,6 @@ export function readBannerColor(product: Stripe.Product): BannerColor {
     return raw
 }
 
-/** `YYYY-MM`, with a real month. */
-const SHIP_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
-
 /**
  * The month a pre-order ships, as `YYYY-MM`, or `null` for anything that isn't
  * a pre-order.
@@ -92,7 +90,7 @@ export function readShipDate(
             `Product ${product.name} is a preorder but has no shipDate metadata (expected YYYY-MM)`,
         )
     }
-    if (!SHIP_DATE_PATTERN.test(raw)) {
+    if (!isShipDate(raw)) {
         throw new Error(
             `Invalid shipDate for product ${product.name}: expected YYYY-MM, got ${raw}`,
         )

@@ -1,3 +1,15 @@
+/** `YYYY-MM`, with a real month. */
+const SHIP_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+
+/**
+ * Whether a value is a ship date `formatShipDate` can read. The catalog holds
+ * Stripe metadata to this, and so does anything reading `shipsBy` back off an
+ * order, since that's editable in the dashboard too.
+ */
+export function isShipDate(value: unknown): value is string {
+    return typeof value === 'string' && SHIP_DATE_PATTERN.test(value)
+}
+
 const MONTHS = [
     'January',
     'February',
@@ -19,7 +31,7 @@ const MONTHS = [
  *
  * Split by hand rather than through `Date`/`Intl`: a `YYYY-MM` parsed as a date
  * is midnight UTC on the 1st, which a build machine west of UTC renders as the
- * month before. The catalog has already validated the shape.
+ * month before. Check untrusted input with `isShipDate` first.
  */
 export function formatShipDate(shipDate: string): string {
     const [year, month] = shipDate.split('-')

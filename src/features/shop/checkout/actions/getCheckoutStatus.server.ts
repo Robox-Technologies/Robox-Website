@@ -2,6 +2,7 @@ import { defineAction } from 'astro:actions'
 import { z } from 'astro/zod'
 import { stripeAPI } from '@/utils/server/stripe/index.server'
 import { enforceRateLimit } from '@/utils/server/rateLimit.server'
+import { isShipDate } from '@/features/catalog/utils/formatShipDate'
 import {
     CHECKOUT_OWNER_KEY,
     readCheckoutOwner,
@@ -67,9 +68,14 @@ export const getCheckoutStatus = defineAction({
             outcome = 'processing'
         }
 
+        // Not gated on ownership like the email: it's the month the shop
+        // ships a product, already public on the product page.
+        const shipsBy = session.metadata?.shipsBy
+
         return {
             outcome,
             email: isOwner ? (session.customer_details?.email ?? null) : null,
+            shipsBy: isShipDate(shipsBy) ? shipsBy : null,
         }
     },
 })

@@ -33,6 +33,8 @@ export interface OrderEmailTextData {
     address: string;
     /** Newline-separated payment-method details. */
     billing: string;
+    /** The month a pre-order ships, e.g. "March 2027"; receipt only. */
+    shipMonth?: string;
 }
 
 /** partials/signature.txt */
@@ -72,7 +74,7 @@ Total: ${data.total}`;
 export function buildReceiptText(data: OrderEmailTextData): string {
     return `Dear ${data.name},
 
-Thank you for your purchase! Please see your order details below.
+Thank you for your purchase!${data.shipMonth ? ` Your order includes pre-orders, so it will ship in ${data.shipMonth}.` : ''} Please see your order details below.
 
 
 ${buildSummary(data)}

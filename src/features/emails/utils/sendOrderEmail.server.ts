@@ -51,9 +51,15 @@ export async function sendOrderEmail(
         billing: orderData.billing,
     }
 
-    const element = success
-        ? ReceiptEmail({ ...shared, address: orderData.address })
-        : PaymentFailedEmail(shared)
+    // Only the receipt says where and when it ships: a failed payment isn't
+    // going anywhere.
+    const receipt = {
+        ...shared,
+        address: orderData.address,
+        shipMonth: orderData.shipMonth,
+    }
+
+    const element = success ? ReceiptEmail(receipt) : PaymentFailedEmail(shared)
 
     const html = await render(element)
     // Hand-written rather than render(..., { plainText: true }); see orderEmailText.ts.

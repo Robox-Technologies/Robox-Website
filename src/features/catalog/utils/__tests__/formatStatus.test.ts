@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatShipDate } from '../formatShipDate'
+import { formatShipDate, isShipDate } from '../formatShipDate'
 import { formatStatus } from '../formatStatus'
 
 describe('formatShipDate', () => {
@@ -12,6 +12,19 @@ describe('formatShipDate', () => {
         expect(formatShipDate('2027-01')).toBe('January 2027')
         expect(formatShipDate('2027-12')).toBe('December 2027')
     })
+})
+
+describe('isShipDate', () => {
+    it('accepts a YYYY-MM month', () => {
+        expect(isShipDate('2027-03')).toBe(true)
+    })
+
+    it.each([undefined, null, 202703, '', '2027-13', '2027-3', 'March 2027'])(
+        'rejects %s',
+        (value) => {
+            expect(isShipDate(value)).toBe(false)
+        },
+    )
 })
 
 describe('formatStatus', () => {
