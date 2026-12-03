@@ -11,6 +11,7 @@ import { SHIPPING_PRODUCT_MARKER } from '@/features/shop/checkout/utils/shipping
 import { readCombo, readPackaging } from './readPackaging.server'
 import {
     readAddonIds,
+    readBannerColor,
     readKind,
     readShipDate,
     withAddons,
@@ -116,6 +117,7 @@ async function readProduct(product: Stripe.Product): Promise<CatalogEntry> {
         status,
         shipDate: readShipDate(product, status),
         banner: await renderBanner(product.metadata.banner),
+        bannerColor: readBannerColor(product),
         ...priceDetails,
         weight: Number(weight),
         packaging: readPackaging(product.metadata, product.name, {

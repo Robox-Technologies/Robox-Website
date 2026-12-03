@@ -1,5 +1,10 @@
 import type { Stripe } from 'stripe'
-import type { Product, ProductKind, ProductStatus } from '@/types/shop'
+import type {
+    BannerColor,
+    Product,
+    ProductKind,
+    ProductStatus,
+} from '@/types/shop'
 
 const PRODUCT_KINDS: readonly ProductKind[] = ['product', 'addon']
 
@@ -21,6 +26,31 @@ export function readKind(product: Stripe.Product): ProductKind {
         throw new Error(
             `Invalid kind for product ${product.name}: expected "product" or "addon", got ${raw}`,
         )
+    }
+    return raw
+}
+
+const BANNER_COLORS: readonly BannerColor[] = ['green', 'blue']
+
+function isBannerColor(value: string): value is BannerColor {
+    return (BANNER_COLORS as readonly string[]).includes(value)
+}
+
+/**
+ * `bannerColor` is optional and defaults to `green`, the colour every banner
+ * had before it was configurable. An unknown colour warns and falls back
+ * rather than throwing: it's cosmetic, so a typo shouldn't take the product
+ * off the shop the way a bad `kind` or `shipDate` does.
+ */
+export function readBannerColor(product: Stripe.Product): BannerColor {
+    const raw = product.metadata.bannerColor?.trim().toLowerCase()
+    if (!raw) return 'green'
+
+    if (!isBannerColor(raw)) {
+        warn(
+            `${product.name} has bannerColor ${raw}, expected ${BANNER_COLORS.join(' or ')} - using green`,
+        )
+        return 'green'
     }
     return raw
 }

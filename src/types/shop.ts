@@ -2,7 +2,10 @@ export type Product = {
     name: string
     internalName: string
     description: string
+    /** Promo line from `banner` metadata, rendered to HTML; empty when unset. */
     banner: string
+    /** Background of the product page banner, from `bannerColor` metadata. */
+    bannerColor: BannerColor
     /**
      * Unit amount in the base (settlement) currency's minor units. This is the
      * figure the catalog renders and the one every other currency is derived
@@ -62,6 +65,8 @@ export type Product = {
 export type ProductStatus = 'available' | 'not-available' | 'preorder'
 
 export type ProductKind = 'product' | 'addon'
+
+export type BannerColor = 'green' | 'blue'
 
 /** Parcel dimensions in centimetres. */
 export type Packaging = {

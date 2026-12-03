@@ -113,7 +113,14 @@ const metaDescription = toDescription(
                        authored as HTML upstream in Stripe. */
                     product.banner && (
                         <div
-                            class="product-banner mb-4 rounded-lg bg-green px-3 py-2"
+                            class:list={[
+                                'product-banner mb-4 rounded-lg px-3 py-2',
+                                // White on blue: the body colour on blue
+                                // doesn't have the contrast to read.
+                                product.bannerColor === 'blue'
+                                    ? 'product-banner-blue bg-blue text-white'
+                                    : 'bg-green',
+                            ]}
                             set:html={product.banner}
                         />
                     )
@@ -160,5 +167,11 @@ const metaDescription = toDescription(
        the way the original's .product-banner did. */
     .product-banner :global(*) {
         margin: 0;
+    }
+
+    /* The base layer colours text elements directly, which would beat the
+       banner's white. Only on blue: the green banner keeps the body colour. */
+    .product-banner-blue :global(*) {
+        color: inherit;
     }
 </style>

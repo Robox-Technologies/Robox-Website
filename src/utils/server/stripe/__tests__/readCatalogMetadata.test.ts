@@ -4,6 +4,7 @@ import type { Stripe } from 'stripe'
 import type { Product } from '@/types/shop'
 import {
     readAddonIds,
+    readBannerColor,
     readKind,
     readShipDate,
     withAddons,
@@ -42,6 +43,37 @@ describe('readKind', () => {
         expect(() =>
             readKind(stripeProduct('Toolbox', { kind: 'add-on' })),
         ).toThrow(/Invalid kind for product Toolbox: .*got add-on/)
+    })
+})
+
+describe('readBannerColor', () => {
+    let warnSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+        warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => {
+        warnSpy.mockRestore()
+    })
+
+    it('defaults to green, so existing banners are unchanged', () => {
+        expect(readBannerColor(stripeProduct('Ro/Box 10-Pack'))).toBe('green')
+        expect(warnSpy).not.toHaveBeenCalled()
+    })
+
+    it('reads blue, ignoring case and whitespace', () => {
+        expect(
+            readBannerColor(stripeProduct('Ro/Box', { bannerColor: ' Blue ' })),
+        ).toBe('blue')
+    })
+
+    it('falls back to green on an unknown colour, with a warning', () => {
+        expect(
+            readBannerColor(stripeProduct('Ro/Box', { bannerColor: 'purple' })),
+        ).toBe('green')
+        expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringMatching(/Ro\/Box has bannerColor purple/),
+        )
     })
 })
 
@@ -198,6 +230,7 @@ function entry(
             internalName: id,
             description: '',
             banner: '',
+            bannerColor: 'green',
             price: 1000,
             currency: 'aud',
             priceId: `price_${id}`,

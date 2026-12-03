@@ -24,6 +24,7 @@ function baseProduct(id: string, overrides: Partial<Product> = {}): Product {
         internalName: id,
         description: '',
         banner: '',
+        bannerColor: 'green',
         price: 1000,
         currency: 'aud',
         priceId: `price_${id}`,

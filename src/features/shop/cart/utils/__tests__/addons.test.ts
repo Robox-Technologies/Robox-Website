@@ -19,6 +19,7 @@ function product(
         internalName,
         description: '',
         banner: '',
+        bannerColor: 'green',
         price: 1000,
         currency: 'aud',
         priceId: `price_${internalName}`,
