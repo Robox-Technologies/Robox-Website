@@ -200,6 +200,12 @@
             transform 100ms ease-out,
             box-shadow 100ms ease-out;
     }
+    .card-interactive.project-card-selected {
+        transform: translate(-2px, -2px);
+    }
+    .card-interactive.box-shadow.project-card-selected {
+        box-shadow: 8px 8px 0 var(--color-drop-shadow);
+    }
     /* `transform` and not the `translate` property, so these compose with (and
        don't clobber) Tailwind's translate utilities — see the note above. */
     @media (hover: hover) {
@@ -344,20 +350,20 @@
 
     @keyframes pop {
         0% {
-            transform:scale(1);
+            transform: scale(1);
         }
-    
+
         50% {
-            transform:scale(1.1);
+            transform: scale(1.1);
         }
-    
+
         to {
-            transform:scale(1);
+            transform: scale(1);
         }
     }
-    
+
     .scale-animate {
-        animation: pop .2s ease-in-out;
+        animation: pop 0.2s ease-in-out;
     }
 
     @media (prefers-reduced-motion: reduce) {

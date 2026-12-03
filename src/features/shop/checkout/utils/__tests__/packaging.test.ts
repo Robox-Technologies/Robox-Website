@@ -1,8 +1,4 @@
-/**
- * Packing decides the parcels Australia Post is quoted on, what the customer
- * pays for packaging, and what the warehouse is told to send - so the rules are
- * pinned here rather than discovered from a live quote.
- */
+/** Pins the packing rules: parcel splits, packaging cost, and what the warehouse is told. */
 
 import { describe, expect, it } from 'vitest'
 
@@ -11,6 +7,7 @@ import {
     BAG_SIZES,
     PARCEL_LIMITS,
     expandToPackingUnits,
+    parseShipmentMetadata,
     planShipment,
     shipmentToMetadata,
     type PackingUnit,
@@ -452,5 +449,69 @@ describe('shipmentToMetadata', () => {
         const metadata = shipmentToMetadata(planShipment([]))
         expect(metadata.parcelCount).toBe('0')
         expect(metadata.parcel1).toBeUndefined()
+    })
+})
+
+/** The metadata round trip, not just the write — the internal email reads it back. */
+describe('parseShipmentMetadata', () => {
+    it('reads the parcels back out of what it wrote', () => {
+        const summary = parseShipmentMetadata(
+            shipmentToMetadata(planShipment(units([KIT, 11]))),
+        )
+
+        expect(summary).toEqual({
+            description: '2 large satchels',
+            weightGrams: 2200,
+            unlistedParcels: 0,
+            parcels: [
+                {
+                    label: 'large satchel',
+                    contents: '10x kit',
+                    dimensions: '48.5x36x5cm',
+                    weight: '2000g',
+                },
+                {
+                    label: 'large satchel',
+                    contents: '1x kit',
+                    dimensions: '48.5x36x5cm',
+                    weight: '200g',
+                },
+            ],
+        })
+    })
+
+    it('reports the parcels the metadata had no room for', () => {
+        const summary = parseShipmentMetadata(
+            shipmentToMetadata(planShipment(units([KIT, 250]))),
+        )
+
+        expect(summary?.parcels).toHaveLength(20)
+        expect(summary?.unlistedParcels).toBe(5)
+    })
+
+    it('keeps a product name that contains the field separator', () => {
+        const odd = bagged('a | b', { small: 1, medium: 3, large: 10 })
+        const summary = parseShipmentMetadata(
+            shipmentToMetadata(planShipment(units([odd, 1]))),
+        )
+
+        expect(summary?.parcels[0]?.contents).toBe('1x a | b')
+        expect(summary?.parcels[0]?.weight).toBe('200g')
+    })
+
+    it('has nothing to report for a payment with no shipment on it', () => {
+        expect(parseShipmentMetadata({})).toBeNull()
+        expect(parseShipmentMetadata(null)).toBeNull()
+        expect(parseShipmentMetadata({ products: 'kit:1' })).toBeNull()
+    })
+
+    it('describes an empty order without inventing parcels', () => {
+        const summary = parseShipmentMetadata(
+            shipmentToMetadata(planShipment([])),
+        )
+
+        expect(summary?.parcels).toEqual([])
+        expect(summary?.description).toBe('no packaging')
+        expect(summary?.unlistedParcels).toBe(0)
     })
 })

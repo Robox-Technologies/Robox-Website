@@ -1,15 +1,27 @@
 /**
- * Web Serial transport.
- *
- * The reliable link: USB CDC does its own retransmission, so nothing arrives
- * corrupted. It still needs the shared framer, because a `TextDecoderStream`
- * splits its output wherever the chunk boundaries fall and a single message can
- * straddle two reads.
+ * Web Serial transport. USB CDC retransmits on its own, but the shared framer is still
+ * needed: a `TextDecoderStream` splits wherever chunks fall, so a message can straddle reads.
  */
 
-import { BaseTransport, errorMessage } from './transportBase'
+import { BaseTransport, delay } from './transportBase'
+import { stageWrap, withTimeout } from './connectionDiagnostics'
 
 const PI_VENDOR_ID = 0x2e8a
+
+/** Longest any one teardown step may take; a lost device can leave them pending forever. */
+const TEARDOWN_STEP_TIMEOUT_MS = 1000
+
+/** Waits for `promise` to settle, for at most `TEARDOWN_STEP_TIMEOUT_MS`. Failures are logged, not thrown. */
+function settleWithin(promise: Promise<unknown> | undefined): Promise<void> {
+    if (!promise) return Promise.resolve()
+    return Promise.race([
+        promise.then(
+            () => undefined,
+            (error: unknown) => console.warn('USB teardown:', error),
+        ),
+        delay(TEARDOWN_STEP_TIMEOUT_MS),
+    ])
+}
 
 export class USBCommunication extends BaseTransport {
     private port: SerialPort | null = null
@@ -20,18 +32,20 @@ export class USBCommunication extends BaseTransport {
     private writerStreamClosed: Promise<void> = Promise.resolve()
     private readableStreamClosed: Promise<void> = Promise.resolve()
 
-    private readonly initPortsBound = this.initPorts.bind(this)
+    private readonly handleUnplugBound = this.handleUnplug.bind(this)
 
     read(): void {
-        if (!this.currentReader) return
+        // Held locally: `disconnect()` clears the field while a read is pending.
+        const reader = this.currentReader
+        if (!reader) return
 
         const readLoop = async () => {
             try {
-                while (!this.destroyed && this.currentReader) {
-                    const { value, done } = await this.currentReader.read()
+                while (!this.destroyed && this.currentReader === reader) {
+                    const { value, done } = await reader.read()
 
                     if (done) {
-                        this.currentReader.releaseLock()
+                        reader.releaseLock()
                         break
                     }
 
@@ -41,6 +55,18 @@ export class USBCommunication extends BaseTransport {
                 }
             } catch (error) {
                 console.warn('USB read error:', error)
+            }
+
+            // Still ours, so not ended by `disconnect()`: the board went away
+            // (e.g. rebooted into BOOTSEL). Chrome doesn't always fire the
+            // serial `disconnect` event for that, so this is the signal. Not
+            // during a restart, which can bounce the port (see `handleUnplug`).
+            if (
+                this.currentReader === reader &&
+                !this.destroyed &&
+                !this.parent.getState().isRestarting
+            ) {
+                void this.parent.disconnect()
             }
         }
 
@@ -52,38 +78,45 @@ export class USBCommunication extends BaseTransport {
             throw new Error('Could not write to Ro/Box!')
         }
 
-        // The port is behind a TextEncoderStream, so bytes go out as text.
-        // Lossless for our traffic: frames and legacy messages are both valid
-        // UTF-8, so decode-then-encode reproduces them exactly.
+        // The port is behind a TextEncoderStream. Lossless here: our traffic is all valid UTF-8.
         await this.currentWriter.write(this.decoder.decode(data))
     }
 
     async connect(port: SerialPort): Promise<void> {
-        this.port = port
-
-        if (this.port.readable?.locked || this.port.writable?.locked) {
+        if (port.readable?.locked || port.writable?.locked) {
             throw new Error('Port already in use')
         }
 
         try {
-            await this.port.open({ baudRate: 9600 })
+            await stageWrap(
+                'open',
+                withTimeout(
+                    port.open({ baudRate: 9600 }),
+                    10000,
+                    'USB connection timed out',
+                ),
+                'usb',
+            )
         } catch {
             throw new Error(
-                'We are unable to open the port on the Ro/Box! Try resetting it? This could also be caused by another application using the Ro/Box.',
+                'We are unable to open the port on the Ro/Box! This could also be caused by another application using the USB port, like another webpage or app, please close these.',
             )
         }
 
-        if (!this.port.writable || !this.port.readable) {
+        if (!port.writable || !port.readable) {
             throw new Error('The port is not readable/writable!')
         }
+
+        // Only once it's really open: `isOpen()` reads this.
+        this.port = port
 
         this.textEncoder = new TextEncoderStream()
         this.textDecoder = new TextDecoderStream()
 
         this.writerStreamClosed = this.textEncoder.readable.pipeTo(
-            this.port.writable,
+            port.writable,
         )
-        this.readableStreamClosed = this.port.readable.pipeTo(
+        this.readableStreamClosed = port.readable.pipeTo(
             //@ts-expect-error There is a type mismatch in the Streams API typings that causes this to error, but it works correctly at runtime
             // as seen here https://github.com/microsoft/typescript/issues/62168
             this.textDecoder.writable as WritableStream<BufferSource>,
@@ -93,6 +126,31 @@ export class USBCommunication extends BaseTransport {
         this.currentReader = this.textDecoder.readable.getReader()
 
         this.read()
+    }
+
+    /**
+     * Reopens the already-permitted Pico port without the picker. A reset
+     * re-enumerates the board as a new `SerialPort`, so the old one is torn
+     * down and the permitted list asked again. Rejects while the board is
+     * still rebooting; the caller retries.
+     */
+    async reconnect(): Promise<void> {
+        await this.disconnect()
+
+        const ports = await navigator.serial.getPorts()
+        const port = ports.find(
+            (candidate) => candidate.getInfo().usbVendorId === PI_VENDOR_ID,
+        )
+        if (!port) throw new Error('The Ro/Box is not back on USB yet.')
+
+        await this.connect(port)
+    }
+
+    /** Whether the port is open - which outlives CONNECTED when a failed firmware check drops the status. */
+    isOpen(): boolean {
+        // Held until `disconnect()` tears it down: a port whose board has
+        // gone still needs that teardown, whatever its streams now say.
+        return this.port !== null
     }
 
     async request(): Promise<void> {
@@ -110,85 +168,57 @@ export class USBCommunication extends BaseTransport {
                 throw error
             }
 
+            // Or `request()`'s CONNECTING is left spinning.
+            this.parent.revertConnectionState()
             this.reportError(
                 'Could not request Ro/Box! Make sure you have it connected via USB.',
             )
         }
     }
 
+    /**
+     * Also tears down a port whose board has already gone (e.g. rebooted into
+     * BOOTSEL), where any of these calls can stay pending forever: the port
+     * reads as closed straight away, and each step is bounded.
+     */
     async disconnect(): Promise<void> {
-        try {
-            if (this.currentReader) {
-                try {
-                    await this.currentReader.cancel()
-                    this.currentReader.releaseLock()
-                    await this.readableStreamClosed?.catch(() => {})
-                } catch (error) {
-                    console.warn('Error closing reader:', error)
-                }
-            }
+        const { port, currentReader: reader, currentWriter: writer } = this
+        this.port = null
+        this.currentReader = null
+        this.currentWriter = null
+        this.textEncoder = null
+        this.textDecoder = null
+        this.resetBuffer()
 
-            if (this.currentWriter) {
-                try {
-                    await this.currentWriter.close()
-                    this.currentWriter.releaseLock()
-                    await this.writerStreamClosed?.catch(() => {})
-                } catch (error) {
-                    console.warn('Error closing writer:', error)
-                }
-            }
-
-            if (this.port) {
-                try {
-                    await this.port.close()
-                } catch {
-                    throw new Error('Could not close the port!')
-                }
-            }
-
-            this.currentReader = null
-            this.currentWriter = null
-            this.textEncoder = null
-            this.textDecoder = null
-            this.resetBuffer()
-        } catch (error) {
-            throw new Error(
-                errorMessage(error, 'Could not disconnect from Ro/Box!'),
-            )
-        }
+        await settleWithin(reader?.cancel())
+        await settleWithin(writer?.close())
+        await settleWithin(
+            Promise.all([this.readableStreamClosed, this.writerStreamClosed]),
+        )
+        await settleWithin(port?.close())
     }
 
-    private async initPorts(event: Event): Promise<void> {
+    // Connecting is always an explicit `request()`; this only notices a board
+    // being unplugged, or `parent` would keep reporting CONNECTED to a dead port.
+    private async handleUnplug(event: Event): Promise<void> {
         if (!event.target || !('getInfo' in event.target)) return
 
         const port = event.target as SerialPort
         if (port.getInfo().usbVendorId !== PI_VENDOR_ID) return
-
-        if (event.type === 'connect') {
-            await this.parent.connect(port)
-        } else if (
-            event.type === 'disconnect' &&
-            !this.parent.getState().isRestarting
-        ) {
-            await this.parent.disconnect()
-        }
+        // A restart can bounce the port; that isn't the student unplugging it.
+        if (this.parent.getState().isRestarting) return
+        await this.parent.disconnect()
     }
 
     initialize(): void {
-        if (!navigator.serial) return
-
-        navigator.serial.addEventListener('connect', this.initPortsBound)
-        navigator.serial.addEventListener('disconnect', this.initPortsBound)
+        navigator.serial?.addEventListener('disconnect', this.handleUnplugBound)
     }
 
     async destroy(): Promise<void> {
-        if (navigator.serial) {
-            navigator.serial.removeEventListener('connect', this.initPortsBound)
-            navigator.serial.removeEventListener(
-                'disconnect',
-                this.initPortsBound,
-            )
-        }
+        navigator.serial?.removeEventListener(
+            'disconnect',
+            this.handleUnplugBound,
+        )
 
         await super.destroy()
         this.port = null

@@ -1,0 +1,47 @@
+---
+import Connect from './components/connect.astro';
+
+interface Props {
+    namespace: string
+    calibration: 'colors' | 'motors'
+    /** Off in the editor: already connected, so no stepper or connect controls. */
+    showConnect?: boolean
+}
+
+const { namespace, calibration, showConnect = true } = Astro.props;
+---
+{/* Lives inside a calibration dialog, which supplies the panel and title. */}
+<div class="calibration flex flex-col gap-6" data-stage-flow-root data-namespace={namespace}>
+    <div class="stageFlowStages overflow-hidden transition-[height] duration-300 ease-out motion-reduce:transition-none">
+        <div class="stageFlowStage flex flex-col gap-4 py-1" data-stage="connect">
+            {showConnect && <h2 class="text-xl font-bold text-black">Step 1: Connect your Ro/Box</h2>}
+            <Connect namespace={namespace} calibration={calibration} showControls={showConnect} />
+        </div>
+        <div class="stageFlowStage hidden flex flex-col gap-4 py-1" style="display: none" data-stage="calibrate">
+            <slot />
+        </div>
+    </div>
+</div>
+<script>
+    import { createStageFlow, dispatchStageAdvance } from "@/components/stageFlow";
+
+    document.querySelectorAll<HTMLDivElement>("[data-stage-flow-root].calibration").forEach((root) => {
+        const namespace = root.dataset.namespace;
+        const dialog = root.closest("dialog");
+        if (!namespace || !dialog) throw new Error("Calibration must sit inside a dialog with a namespace");
+
+        createStageFlow({
+            root,
+            namespace,
+            stages: ["connect", "calibrate"],
+            isStage: (value): value is "connect" | "calibrate" =>
+                value === "connect" || value === "calibrate",
+        });
+
+        // Back to Connect on open (it re-checks the Ro/Box and moves on) and on
+        // close (so a hidden Calibrate stage stops reacting to the Ro/Box).
+        // `showModal()`/`close()` only toggle the `open` attribute; there's no open event.
+        new MutationObserver(() => dispatchStageAdvance(root, namespace, "connect"))
+            .observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    });
+</script>

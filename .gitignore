@@ -1,6 +1,11 @@
 # build output
 dist/
 build/
+
+# copied from node_modules/pyodide and vendor/robox-python-libs by the
+# astro/integrations/pyodide and astro/integrations/roboxlib integrations
+public/hub/pyodide/
+public/hub/roboxlib/
 # generated types
 .astro/
 
@@ -26,5 +31,5 @@ pnpm-debug.log*
 
 .vscode/
 main.py
-# Plans and reviews (not lasting docs)
+# Working notes: plans, reviews, checklists
 handoffs/

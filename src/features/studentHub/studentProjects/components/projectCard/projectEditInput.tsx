@@ -17,14 +17,22 @@ export default function ProjectEditInput({
     const inputRef = useRef<HTMLInputElement>(null)
 
     useEffect(() => {
-        inputRef.current?.focus()
-        inputRef.current?.select()
+        const input = inputRef.current
+        if (!input) return
+        input.focus()
+        input.select()
+        requestAnimationFrame(() => {
+            input.scrollLeft = 0
+        })
     }, [])
 
-    const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-        setInputValue(e.target.value)
-        setError(null)
-    }, [])
+    const handleInputChange = useCallback(
+        (e: React.ChangeEvent<HTMLInputElement>) => {
+            setInputValue(e.target.value)
+            setError(null)
+        },
+        [],
+    )
 
     const handleSave = useCallback(() => {
         const trimmedName = inputValue.trim()
@@ -52,7 +60,7 @@ export default function ProjectEditInput({
                 onCancel()
             }
         },
-        [handleSave, onCancel]
+        [handleSave, onCancel],
     )
 
     const handleBlur = useCallback(
@@ -63,20 +71,21 @@ export default function ProjectEditInput({
             }
             onCancel()
         },
-        [onCancel]
+        [onCancel],
     )
 
     return (
-        <div className="card-control flex gap-1 w-full items-center">
-            <div className="flex-1 relative">
+        <div className="card-control flex h-8 min-w-0 w-full items-center gap-1">
+            <div className="relative min-w-0 flex-1">
                 <input
                     ref={inputRef}
                     type="text"
                     value={inputValue}
+                    title={inputValue}
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
                     onBlur={handleBlur}
-                    className="w-full border border-blue px-2 py-1 rounded text-black text-lg font-bold"
+                    className="h-8 w-full min-w-0 rounded border border-blue px-2 text-lg font-bold text-black"
                     placeholder="Enter project name"
                     onClick={(e) => e.stopPropagation()}
                 />
@@ -87,11 +96,8 @@ export default function ProjectEditInput({
                 )}
             </div>
             <Button
-                // Prevent the button from stealing focus on press: in WebKit
-                // (Safari / the iOS WKWebView) a mouse/touch press on a button
-                // doesn't focus it, so the input would blur with a null
-                // relatedTarget and handleBlur would cancel the edit before
-                // this onClick (save) could fire.
+                // WebKit doesn't focus a button on press, so the input would blur with a
+                // null relatedTarget and handleBlur would cancel the edit before this fires.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                     e.preventDefault()
@@ -100,7 +106,10 @@ export default function ProjectEditInput({
                 }}
                 className="p-1! h-8 w-8 flex items-center justify-center bg-green"
             >
-                <FontAwesomeIcon icon={faCheck} className="text-white h-4 w-4" />
+                <FontAwesomeIcon
+                    icon={faCheck}
+                    className="text-white h-4 w-4"
+                />
             </Button>
             <Button
                 onMouseDown={(e) => e.preventDefault()}

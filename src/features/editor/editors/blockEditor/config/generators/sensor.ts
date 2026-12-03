@@ -1,15 +1,9 @@
 import { pythonGenerator, Order } from 'blockly/python'
+import { COLOR_PALETTE } from '@/data/colorPalette'
 
-const hexToName: Record<string, string> = {
-    '#ff0000': 'red',
-    '#ffa500': 'orange',
-    '#ffff00': 'yellow',
-    '#008000': 'green',
-    '#0000ff': 'blue',
-    '#800080': 'purple',
-    '#000000': 'black',
-    '#ffffff': 'white',
-}
+const hexToName: Record<string, string> = Object.fromEntries(
+    COLOR_PALETTE.map((color) => [color.hex, color.name]),
+)
 pythonGenerator.forBlock['ultrasonic_distance'] = function () {
     const code = 'ultrasonic.distance()'
 
@@ -19,7 +13,8 @@ pythonGenerator.forBlock['sensor_bool'] = function (block) {
     const dropdown_sensor = block.getFieldValue('sensor')
     const colour_colour = block.getFieldValue('colour')
 
-    const code = `${colour_colour === '#ffffff' ? '' : 'not'} line.read_line_position()[${dropdown_sensor}] == 0`
+    const read = dropdown_sensor === '1' ? 'read_right_line' : 'read_left_line'
+    const code = `${colour_colour === '#ffffff' ? '' : 'not '}line.${read}() == 0`
     return [code, Order.NONE]
 }
 pythonGenerator.forBlock['distance_bool'] = function (block, generator) {

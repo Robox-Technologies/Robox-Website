@@ -1,17 +1,8 @@
-import type * as React from 'react';
+import type * as React from 'react'
 
 /**
- * Shared styles for the transactional emails.
- *
- * Transcribed 1:1 from the original site's `src/templates/email/email.css`,
- * which was applied by running the assembled document through `juice` to
- * inline every rule. jsx-email has no equivalent step for hand-written CSS, so
- * the same declarations live here as style objects and are spread onto the
- * components directly.
- *
- * Anything that *cannot* be inlined - the dark-mode media query, and the
- * @font-face set - stays as raw CSS in `globalCss` / `fontFaceCss` below and is
- * emitted inside a <style> tag by EmailLayout.
+ * Shared styles for the transactional emails, as inline style objects.
+ * What can't be inlined (dark mode, @font-face) lives in `globalCss` / `fontFaceCss`.
  */
 
 export const colors = {
@@ -25,17 +16,17 @@ export const colors = {
     muted: '#717171',
     /** Discount line in light mode. */
     discount: '#4AA21E',
-    /** Discount line in dark mode - lighter, for contrast. */
+    /** Discount line in dark mode. */
     discountDark: '#91CC31',
-    buttonText: '#F8F8F8'
-} as const;
+    buttonText: '#F8F8F8',
+} as const
 
 export const fonts = {
     /** h1/h2/h3. */
     heading: "'Nunito', sans-serif",
     /** Body copy, links and small print. */
-    body: "'Nunito Sans', sans-serif"
-} as const;
+    body: "'Nunito Sans', sans-serif",
+} as const
 
 /* Base ------------------------------ */
 
@@ -43,44 +34,33 @@ export const bodyStyle: React.CSSProperties = {
     width: '100%',
     margin: 0,
     WebkitTextSizeAdjust: 'none',
-    boxSizing: 'border-box'
-};
+    boxSizing: 'border-box',
+}
 
 export const containerStyle: React.CSSProperties = {
     maxWidth: '700px',
     padding: '32px',
     textAlign: 'left',
-    // The original centred via `<td align="center">`, which does not actually
-    // centre a block-level div. Kept explicit here so wide viewports centre.
-    margin: '0 auto'
-};
+    // Explicit, because `<td align="center">` does not centre a block-level div.
+    margin: '0 auto',
+}
 
-/**
- * `td { word-break: break-word }`. Applied per-cell rather than via a
- * stylesheet so it survives clients that strip <style> - long addresses and
- * product names would otherwise overflow on narrow screens.
- */
+/** `td { word-break: break-word }`, per-cell so it survives clients that strip <style>. */
 export const cellStyle: React.CSSProperties = {
-    wordBreak: 'break-word'
-};
+    wordBreak: 'break-word',
+}
 
-/**
- * The rule above the social icons. Its colour tracks the icons: `colors.muted`
- * to match the light icon art, swapped to `colors.textDark` by the `social-hr`
- * rule in `globalCss` to match the dark art. Recolour the icons and both need
- * updating together.
- */
+/** The rule above the social icons. Recolouring the icons means updating `social-hr` too. */
 export const hrStyle: React.CSSProperties = {
     backgroundColor: colors.muted,
     height: '2px',
     border: 'none',
-    // jsx-email's <Hr> ships a default `border-top: 1px solid #eaeaea` that
-    // would otherwise draw a stray line under the 2px bar.
-    borderTop: 'none'
-};
+    // Cancels jsx-email <Hr>'s default border-top, which draws a stray line under the bar.
+    borderTop: 'none',
+}
 
 /** Class on the social separator, so the dark-mode rule can reach it. */
-export const SOCIAL_HR_CLASS = 'social-hr';
+export const SOCIAL_HR_CLASS = 'social-hr'
 
 /* Fonts ------------------------------ */
 
@@ -88,79 +68,70 @@ const headingBase: React.CSSProperties = {
     color: colors.text,
     fontFamily: fonts.heading,
     fontWeight: 'bold',
-    textAlign: 'left'
-};
+    textAlign: 'left',
+}
 
 const headingSizes = {
     h1: '22px',
     h2: '16px',
-    h3: '14px'
-} as const;
+    h3: '14px',
+} as const
 
-/** `h1, h2, h3` - colour, Nunito, bold, left-aligned, at the original sizes. */
-export const heading = (as: keyof typeof headingSizes): React.CSSProperties => ({
+/** `h1, h2, h3`. */
+export const heading = (
+    as: keyof typeof headingSizes,
+): React.CSSProperties => ({
     ...headingBase,
-    fontSize: headingSizes[as]
-});
+    fontSize: headingSizes[as],
+})
 
-/** `p` - colour, 14px Nunito Sans, 150% line height. */
+/** `p`. */
 export const textStyle: React.CSSProperties = {
     color: colors.text,
     fontSize: '14px',
     fontFamily: fonts.body,
-    lineHeight: '150%'
-};
+    lineHeight: '150%',
+}
 
-/**
- * `a` - matches `p` for size/family/line-height. The original left link colour
- * to the client default; jsx-email's default (#067df7) is kept because it stays
- * legible in both colour schemes, where the UA default #0000EE does not.
- */
+/** `a`. Keeps jsx-email's #067df7, which stays legible in both colour schemes. */
 export const linkStyle: React.CSSProperties = {
     fontSize: '14px',
     fontFamily: fonts.body,
-    lineHeight: '150%'
-};
+    lineHeight: '150%',
+}
 
 /** `.sub, .sub a` - the 11px footer print. */
 export const subStyle: React.CSSProperties = {
     ...textStyle,
     fontSize: '11px',
-    margin: 0
-};
+    margin: 0,
+}
 
 export const subLinkStyle: React.CSSProperties = {
     ...linkStyle,
-    fontSize: '11px'
-};
+    fontSize: '11px',
+}
 
 /** `th > p, td > p, th > h3, td > h3 { margin: 16px 0 }`. */
 export const cellTextStyle: React.CSSProperties = {
     ...textStyle,
-    margin: '16px 0'
-};
+    margin: '16px 0',
+}
 
 export const cellHeadingStyle: React.CSSProperties = {
     ...heading('h3'),
-    margin: '16px 0'
-};
+    margin: '16px 0',
+}
 
 /* Utilities ------------------------------ */
 
-export const alignLeft: React.CSSProperties = { textAlign: 'left' };
-export const alignRight: React.CSSProperties = { textAlign: 'right' };
-export const alignCenter: React.CSSProperties = { textAlign: 'center' };
+export const alignLeft: React.CSSProperties = { textAlign: 'left' }
+export const alignRight: React.CSSProperties = { textAlign: 'right' }
+export const alignCenter: React.CSSProperties = { textAlign: 'center' }
 
 /* Buttons ------------------------------ */
 
-/**
- * `.button` in email.css, as props for jsx-email's <Button>.
- *
- * `align` is set explicitly because <Button> defaults to 'left'. The font has
- * to come through `style`: <Button> sets no font-family, so the anchor would
- * otherwise fall back to the client default (a serif face), where the original
- * picked up Nunito Sans from the `p, a` rule.
- */
+/** `.button`, as props for jsx-email's <Button>. Font must come through `style`. */
 export const buttonStyle = {
     align: 'center',
     backgroundColor: colors.accent,
@@ -169,95 +140,100 @@ export const buttonStyle = {
     height: 40,
     borderRadius: 20,
     fontSize: 14,
-    style: { fontFamily: fonts.body }
-} as const;
+    style: { fontFamily: fonts.body },
+} as const
 
 /* Purchase summary ------------------------------ */
 
-export const summaryStyle: React.CSSProperties = { marginTop: '32px' };
+export const summaryStyle: React.CSSProperties = { marginTop: '32px' }
 
 export const purchaseContentStyle: React.CSSProperties = {
     width: '100%',
     margin: 0,
-    padding: '25px 0 0 0'
-};
+    padding: '25px 0 0 0',
+}
 
 /** `td.small { width: 15%; min-width: 90px }` - the quantity/price columns. */
 export const smallCellStyle: React.CSSProperties = {
     ...cellStyle,
     width: '15%',
-    minWidth: '90px'
-};
+    minWidth: '90px',
+}
 
 export const purchaseTotalStyle: React.CSSProperties = {
     ...cellTextStyle,
     textAlign: 'right',
-    fontWeight: 'bold'
-};
+    fontWeight: 'bold',
+}
 
 export const purchaseTotalLabelStyle: React.CSSProperties = {
     ...purchaseTotalStyle,
     padding: '0 15px 0 0',
-    textAlign: 'left'
-};
+    textAlign: 'left',
+}
 
 export const rowSeparateStyle: React.CSSProperties = {
-    borderBottom: `1px solid ${colors.accent}`
-};
+    borderBottom: `1px solid ${colors.accent}`,
+}
 
 export const feeRowStyle: React.CSSProperties = {
-    borderTop: `1px solid ${colors.accent}`
-};
+    borderTop: `1px solid ${colors.accent}`,
+}
 
-/**
- * `.discount-row > p`. The `discount-row` class must stay on the wrapping cell
- * so the dark-mode override in `globalCss` can reach this text.
- */
+/** `.discount-row > p`. The class must stay on the cell for the dark-mode override to reach it. */
 export const discountTextStyle: React.CSSProperties = {
     ...cellTextStyle,
     fontStyle: 'italic',
     color: colors.discount,
-    marginTop: 0
-};
+    marginTop: 0,
+}
 
 /* Masthead / body / footer ------------------------------ */
 
-export const mastheadStyle: React.CSSProperties = { marginBottom: '64px' };
+export const mastheadStyle: React.CSSProperties = { marginBottom: '64px' }
 
-export const logoStyle: React.CSSProperties = { maxWidth: '250px' };
+export const logoStyle: React.CSSProperties = { maxWidth: '250px' }
 
-export const billingDetailsStyle: React.CSSProperties = { marginBottom: '32px' };
+export const billingDetailsStyle: React.CSSProperties = { marginBottom: '32px' }
 
 export const topCellStyle: React.CSSProperties = {
     ...cellStyle,
-    verticalAlign: 'top'
-};
+    verticalAlign: 'top',
+}
 
-export const socialsStyle: React.CSSProperties = { marginTop: '64px' };
+export const socialsStyle: React.CSSProperties = { marginTop: '64px' }
 
 export const socialsCaptionStyle: React.CSSProperties = {
     ...cellTextStyle,
     width: '100%',
     textAlign: 'center',
-    color: colors.muted
-};
+    color: colors.muted,
+}
 
-export const footerStyle: React.CSSProperties = { marginTop: '32px' };
+export const footerStyle: React.CSSProperties = { marginTop: '32px' }
+
+/* Internal notices ------------------------------ */
+
+/** The sandbox banner on an internal order email. Solid coral so dark mode leaves it alone. */
+export const testBannerStyle: React.CSSProperties = {
+    backgroundColor: colors.accent,
+    borderRadius: '8px',
+    padding: '4px 16px',
+    marginBottom: '32px',
+}
+
+export const testBannerTextStyle: React.CSSProperties = {
+    ...textStyle,
+    color: colors.buttonText,
+    fontWeight: 'bold',
+    textAlign: 'center',
+}
 
 /* Non-inlinable CSS ------------------------------ */
 
 /**
- * The `@media (prefers-color-scheme: dark)` block from email.css, plus the
- * `td { word-break }` rule as a belt-and-braces fallback.
- *
- * These declarations are `!important` because an important rule in a
- * stylesheet outranks the non-important inline styles above - that is exactly
- * how the original flipped its colours after juice had inlined everything.
- *
- * Note the descendant selector `.discount-row p` where the original used the
- * child combinator `.discount-row > p`. jsx-email HTML-escapes <style> contents,
- * so a `>` ships as `&gt;` and silently invalidates the whole selector. The two
- * are equivalent here - the <p> is always a direct child of the cell.
+ * Dark-mode block plus a `td { word-break }` fallback. `!important` so it outranks
+ * the inline styles above. No `>` combinators: jsx-email escapes <style> contents.
  */
 export const globalCss = `
 td { word-break: break-word; }
@@ -278,4 +254,4 @@ td { word-break: break-word; }
 
   .${SOCIAL_HR_CLASS} { background-color: ${colors.textDark} !important; }
 }
-`;
+`

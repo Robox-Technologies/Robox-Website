@@ -1,0 +1,158 @@
+---
+import FlashProgress from './flashProgress.astro';
+---
+<div class="selectDrive flex flex-col gap-4">
+    <p class="text-gray-800">
+        Your Ro/Box now shows up as a drive called <span class="font-mono">RPI-RP2</span>.
+        Select it and we'll install the latest firmware.
+    </p>
+    <FlashProgress />
+</div>
+<script>
+    import {
+        dispatchFlashAdvance,
+        hideFlashProgress,
+        setButtonBusy,
+        setFlashProgress,
+        showFlashProgress,
+    } from "../stage";
+    import { toast } from "@/libs/ui/toast";
+
+    const FIRMWARE_URL = "/latest.uf2";
+
+    /** Written in slices because the File System Access API has no write-progress event. */
+    const WRITE_CHUNK_SIZE = 64 * 1024;
+
+    async function writeWithProgress(
+        writable: FileSystemWritableFileStream,
+        data: ArrayBuffer,
+        onProgress: (percent: number) => void,
+    ): Promise<void> {
+        const total = data.byteLength;
+        for (let offset = 0; offset < total; offset += WRITE_CHUNK_SIZE) {
+            const end = Math.min(offset + WRITE_CHUNK_SIZE, total);
+            await writable.write(data.slice(offset, end));
+            onProgress((end / total) * 100);
+        }
+    }
+
+    /** DOMException names a *successful* flash throws, as the Ro/Box reboots out from under the write. */
+    const EXPECTED_RESTART_ERRORS = ["AbortError", "NotFoundError"];
+
+    async function isRoboxDrive(directory: FileSystemDirectoryHandle): Promise<boolean> {
+        for await (const [name] of directory.entries()) {
+            // Always present on a Pico's RPI-RP2 mass storage drive.
+            if (name === "INFO_UF2.TXT") return true;
+        }
+        return false;
+    }
+
+    // Astro includes this script once however many instances render, so wire up each one.
+    document.querySelectorAll<HTMLDivElement>(".selectDrive").forEach((root) => {
+        // The buttons live in the dialog footer (flashDevice.astro).
+        const dialog = root.closest("dialog");
+        const button = dialog?.querySelector<HTMLButtonElement>("#flash-select-drive");
+        const backButton = dialog?.querySelector<HTMLButtonElement>("#flash-back-to-bootloader");
+        const buttonsGroup = button?.parentElement;
+        if (!button || !backButton || !buttonsGroup) throw new Error("Select drive elements not found");
+
+        // "Go Back" is disabled mid-write: leaving doesn't cancel it, so a second write
+        // could be started against the same drive.
+        // Closing the dialog wouldn't cancel the write either, so it stays open until done.
+        function setFlowBusy(busy: boolean) {
+            setButtonBusy(button!, busy);
+            backButton!.disabled = busy;
+            root.closest("dialog")?.toggleAttribute("data-locked", busy);
+        }
+
+        // `invisible`, not `hidden`: the buttons stay in flow so their height keeps the
+        // card from shrinking around the shorter progress bar.
+        function enterWriting() {
+            buttonsGroup!.classList.add("invisible");
+            showFlashProgress(root);
+        }
+
+        function exitWriting() {
+            hideFlashProgress(root);
+            buttonsGroup!.classList.remove("invisible");
+        }
+
+        async function flash() {
+            setFlowBusy(true);
+
+            let directory: FileSystemDirectoryHandle;
+            try {
+                directory = await showDirectoryPicker();
+            } catch {
+                // The student cancelled the picker — not a failure worth surfacing.
+                setFlowBusy(false);
+                return;
+            }
+
+            if (!(await isRoboxDrive(directory))) {
+                setFlowBusy(false);
+                toast.danger({
+                    title: "Wrong Drive Selected",
+                    message: 'That doesn\'t look like your Ro/Box\'s drive. Select the folder named "RPI-RP2" and try again.',
+                });
+                return;
+            }
+
+            // Reset before the download so a retry after a previous failure
+            // doesn't briefly show the last attempt's leftover percentage.
+            enterWriting();
+
+            let firmware: ArrayBuffer;
+            try {
+                const response = await fetch(FIRMWARE_URL);
+                if (!response.ok) throw new Error("Bad response");
+                firmware = await response.arrayBuffer();
+            } catch {
+                setFlowBusy(false);
+                exitWriting();
+                toast.danger({
+                    title: "Could Not Download Firmware",
+                    message: "We couldn't fetch the latest firmware from our servers. Please try again, or report this if it keeps happening.",
+                });
+                return;
+            }
+
+            try {
+                const fileHandle = await directory.getFileHandle("robox.uf2", { create: true });
+                const writable = await fileHandle.createWritable();
+                await writeWithProgress(writable, firmware, (percent) => setFlashProgress(root, percent));
+                await writable.close();
+            } catch (error) {
+                // These read like rejections, but on real hardware they mean the flash worked.
+                console.log(error)
+                if (error instanceof DOMException && EXPECTED_RESTART_ERRORS.includes(error.name)) {
+                    setFlashProgress(root, 100);
+                    setFlowBusy(false);
+                    exitWriting();
+                    dispatchFlashAdvance(root, "done");
+                    return;
+                }
+
+                setFlowBusy(false);
+                exitWriting();
+                toast.danger({
+                    title: "Failed to Write Firmware",
+                    message: "We couldn't write the firmware file to your Ro/Box. Please try again.",
+                });
+                return;
+            }
+
+            setFlashProgress(root, 100);
+            setFlowBusy(false);
+            exitWriting();
+            dispatchFlashAdvance(root, "done");
+        }
+
+        // `finally` too: an unexpected throw mustn't leave the dialog locked open.
+        button.addEventListener("click", () => void flash().finally(() => setFlowBusy(false)));
+
+        backButton.addEventListener("click", () => {
+            dispatchFlashAdvance(root, "bootloader");
+        });
+    });
+</script>

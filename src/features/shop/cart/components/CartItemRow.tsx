@@ -7,14 +7,8 @@ import type { Product } from '@/types/shop'
 import { twMerge } from 'tailwind-merge'
 
 /**
- * Mirrors the original's `.cart-item`: a 100px-tall row of thumbnail, then a
- * name / line-total / unit-price stack, with the delete button and the quantity
- * stepper pinned to the right edge. The card background is this site's own
- * addition — the original separated rows with a rule instead.
- *
- * The row is at least 100px and grows when a description needs the room,
- * with the thumbnail centred beside it. A row at quantity 0 (an add-on not added yet) hides its bin, as
- * there is nothing to remove.
+ * A cart row: thumbnail, name/line-total/unit-price stack, then the bin and stepper.
+ * At quantity 0 (an add-on not added yet) the bin is hidden, as there is nothing to remove.
  */
 export default function CartItemRow({
     item,
@@ -50,9 +44,7 @@ export default function CartItemRow({
                     className="h-25 aspect-video shrink-0 self-center rounded-[5px] object-cover max-[600px]:h-auto max-[600px]:w-full"
                 />
                 <div className="flex min-w-0 flex-1 flex-row justify-between gap-4">
-                    {/* `min-w-0` on both columns: without it each one holds its
-                        min-content width and the stepper and bin overhang the
-                        card on a phone. */}
+                    {/* `min-w-0` on both columns, or the stepper and bin overhang the card on a phone. */}
                     <div className="flex min-w-0 flex-col items-start justify-between gap-2">
                         <div>
                             <p className="mb-0! text-lg">{item.name}</p>

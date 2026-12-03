@@ -1,39 +1,128 @@
 import type { PicoMessageType } from 'src/types/communication'
+import type { PaletteColorName } from '@/data/colorPalette'
 
-/**
- * The single source of truth for the Ro/Box wire protocol.
- *
- * The firmware has its own copy in `src/main.py` and `src/protocol.py`
- * (Robox-pythonLibs). The two must not drift, so anything added here needs a
- * matching branch there and vice versa.
- */
+/** The Ro/Box wire protocol. Must stay in step with `src/main.py` / `src/protocol.py` in Robox-pythonLibs. */
 
-/**
- * Commands the board acts on, carried by name inside a COMMAND frame.
- *
- * The old protocol sent these as bare lines and the firmware compared every
- * received line against the table, so user code that happened to match was
- * executed instead of stored. A more obscure sentinel would not have fixed
- * that: any in-band marker is a string somebody can type into the editor.
- * These names are safe because a frame's kind, not its payload, decides
- * whether it is a command, and program text only ever becomes DATA or
- * CONTINUE frames.
- */
+/** Commands the board acts on, carried by name inside a COMMAND frame. */
 export const COMMANDS = {
     FIRMWARE_CHECK: 'firmware_check',
     START_PROGRAM: 'start_program',
-    CALIBRATE_COLOR: 'calibrate_color',
+    COLOR_MODE: 'color_mode',
     RESTART: 'reset_device',
     BOOTLOADER: 'boot_loader',
     DISCONNECT: 'disconnect_device',
+    STOP_MOTORS: 'stop_motors',
+    /**
+     * Ctrl-C, sent raw (not frame-encoded): the MicroPython REPL's interrupt
+     * keystroke. Drops any firmware, framed or not, out of whatever it's
+     * running and into the REPL, ready for `machine.bootloader()`.
+     */
+    KEYBOARD_INTERRUPT: '\x03\n',
+    /** Ctrl-C, Ctrl-B, Ctrl-C: back to the normal REPL on an empty line, from raw REPL or a half-typed line. */
+    LEAVE_RAW_REPL: '\x03\x02\x03',
 } as const
 
+/** Builds the checksum probe used to reuse a program already on the board. */
+export function verifyProgramCommand(checksum: number): string {
+    return `verify_program_${checksum.toString(16).padStart(8, '0')}`
+}
+
+/** One argument-less COMMAND per calibratable colour; the protocol has no parameterised payload. */
+export const CALIBRATE_COLOR_COMMANDS: Record<PaletteColorName, string> = {
+    red: 'calibrate_color_red',
+    orange: 'calibrate_color_orange',
+    yellow: 'calibrate_color_yellow',
+    green: 'calibrate_color_green',
+    blue: 'calibrate_color_blue',
+    purple: 'calibrate_color_purple',
+    black: 'calibrate_color_black',
+    white: 'calibrate_color_white',
+}
+
 /**
- * Message types the board can send. Anything else is discarded as noise.
- *
- * Typed against `PicoMessageType` so adding a type in one place and forgetting
- * the other is a compile error rather than messages silently vanishing.
+ * Builds the `calibrate_motors_<bias>` command that trims the left/right
+ * motor balance. Unlike the colour commands, the payload here is a
+ * continuous value rather than one of a fixed set of names, so it's built
+ * rather than looked up - clamped to the board's -1..1 range and rounded to
+ * keep the wire string readable (`calibrate_motors_0.3`, not
+ * `calibrate_motors_0.30000000000000004`).
  */
+export function calibrateMotorsCommand(bias: number): string {
+    const clamped = Math.max(-1, Math.min(1, bias))
+    return `calibrate_motors_${Math.round(clamped * 100) / 100}`
+}
+
+/**
+ * Builds the `reverse_motor_<index>_<0|1>` command that sets one motor's
+ * spin direction. An absolute set, not a toggle - sending the same command
+ * twice is a no-op, which matters because a lost ACK can otherwise cause a
+ * legitimate resend to look like a double-flip.
+ */
+export function reverseMotorCommand(index: 0 | 1, reversed: boolean): string {
+    return `reverse_motor_${index}_${reversed ? 1 : 0}`
+}
+
+/** Sibling to `reverseMotorCommand` - same absolute-set reasoning, swaps which physical motor answers to "left" and "right". */
+export function swapMotorsCommand(swapped: boolean): string {
+    return `swap_motors_${swapped ? 1 : 0}`
+}
+
+const RENAME_DEVICE_PREFIX = 'rename_device_'
+
+/** Matches the firmware's own `_DEVICE_NAME_CHARS`/`DEVICE_NAME_MAX_LENGTH` in `protocol.py` - anything else is silently ignored by the board, so this must be checked before a command is ever sent. */
+const DEVICE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,16}$/
+
+export function isValidDeviceName(name: string): boolean {
+    return DEVICE_NAME_PATTERN.test(name)
+}
+
+/** Builds the `rename_device_<name>` command that renames the board's AT09 Bluetooth module. Firmware >=2.0.1. */
+export function renameDeviceCommand(name: string): string {
+    return `${RENAME_DEVICE_PREFIX}${name}`
+}
+
+/**
+ * Test-drives the whole robot at a fixed speed through the board's normal
+ * `Motors.run_motors` pipeline, so it reflects whatever bias/reverse/swap is
+ * currently set. Direct action like `STOP_MOTORS`, not a calibration value -
+ * there's no reply to wait on. Replaced the old per-motor `run_motor_<index>`
+ * commands, which firmware no longer accepts.
+ */
+export const TEST_DRIVE_COMMANDS = {
+    forward: 'move_forward',
+    backward: 'move_backward',
+    left: 'move_left',
+    right: 'move_right',
+} as const
+
+export type TestDriveDirection = keyof typeof TEST_DRIVE_COMMANDS
+
+/**
+ * One argument-less COMMAND per gettable calibration value, replying with
+ * the generic `calibration` message type - `{ name, value }` - rather than
+ * one message type per calibration kind, which is why the website's handler
+ * branches on `message.name` instead of on the message type.
+ */
+export const GET_CALIBRATION_COMMANDS = {
+    motors: 'get_calibration_motors',
+    colors: 'get_calibration_colors',
+} as const
+
+export type CalibrationName = keyof typeof GET_CALIBRATION_COMMANDS
+
+/** Sibling to `CALIBRATE_COLOR_COMMANDS` - clears one colour's calibration back to its default, independently of every other colour. */
+export const RESET_COLOR_COMMANDS: Record<PaletteColorName, string> = {
+    red: 'reset_color_red',
+    orange: 'reset_color_orange',
+    yellow: 'reset_color_yellow',
+    green: 'reset_color_green',
+    blue: 'reset_color_blue',
+    purple: 'reset_color_purple',
+    black: 'reset_color_black',
+    white: 'reset_color_white',
+}
+
+/** Message types the board can send. Anything else is discarded as noise. */
 export const MESSAGE_TYPES: readonly PicoMessageType[] = [
     'console',
     'download',
@@ -41,17 +130,16 @@ export const MESSAGE_TYPES: readonly PicoMessageType[] = [
     'firmware',
     'connect',
     'calibrated',
+    'calibration',
     'uploaded',
+    'verified',
+    'color',
+    'renaming',
+    'renamed',
 ]
 
-/**
- * Minimum firmware this build can talk to at all.
- *
- * 2.0.0 removed the unframed protocol. There is deliberately no fallback: an
- * older board cannot be uploaded to, and the user is told to update rather
- * than being quietly handed a path that corrupts programs.
- */
-export const MINIMUM_FIRMWARE_VERSION = '2.0.0'
+// Bumped to 2.2.0 due to the verification requirement for rerunning code
+export const MINIMUM_FIRMWARE_VERSION = '2.7.0'
 
 /** Framed protocol version this build speaks. */
 export const SUPPORTED_PROTOCOL_VERSION = 2
@@ -92,5 +180,4 @@ export function meetsMinimumVersion(version: string, minimum: string): boolean {
 export const UART_SERVICE = 0xffe0
 export const UART_CHARACTERISTIC = 0xffe1
 
-// Chunk size and pacing live in frames.ts, next to the AdaptivePacer that
-// decides them.
+// Chunk size and pacing live in frames.ts, next to the AdaptivePacer.

@@ -24,13 +24,15 @@ export default function Button({
         return (
             <a
                 href={href}
-                // An anchor can't be `:disabled`, so carry the state as
-                // `aria-disabled` — that's what the greyed-out look and the
-                // click-blocking in `.button-interactive` key off.
+                // An anchor can't be `:disabled`; `.button-interactive` keys off `aria-disabled`.
                 aria-disabled={disabled || undefined}
                 tabIndex={disabled ? -1 : undefined}
                 className={twMerge(
-                    `button-interactive text-white px-4 py-2 rounded-xl`,
+                    // <a> defaults to `display: inline` and left-aligned text,
+                    // unlike <button>'s `inline-block` + centered text - without
+                    // these, width/padding utilities silently no-op and labels
+                    // sit off-centre on the anchor variant.
+                    `button-interactive inline-block text-center text-white px-4 py-2 rounded-xl`,
                     className,
                 )}
                 {...anchorProps}

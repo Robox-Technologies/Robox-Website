@@ -1,0 +1,25 @@
+---
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCheck } from '@fortawesome/free-solid-svg-icons';
+---
+<div class="flashComplete flex flex-col items-center gap-4 py-2 text-center">
+    <div class="flex size-16 items-center justify-center rounded-full bg-green text-3xl text-white" aria-hidden="true">
+        <FontAwesomeIcon icon={faCheck} />
+    </div>
+    <div class="flex flex-col gap-1">
+        <h2 class="text-2xl font-bold text-black">Your Ro/Box is up to date!</h2>
+        <p class="text-gray-800">Unplug it, plug it back in, then connect as usual.</p>
+    </div>
+</div>
+<script>
+    import { dispatchFlashAdvance } from "../stage";
+
+    // Astro includes this script once however many instances render, so wire up each one.
+    document.querySelectorAll<HTMLDivElement>(".flashComplete").forEach((root) => {
+        // The buttons live in the dialog footer (flashDevice.astro).
+        const dialog = root.closest("dialog");
+        dialog?.querySelector("#flash-again")?.addEventListener("click", () => {
+            dispatchFlashAdvance(root, "bootloader");
+        });
+    });
+</script>

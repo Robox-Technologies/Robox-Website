@@ -1,12 +1,6 @@
 import type { BagCapacity, Packaging, Product } from '@/types/shop'
 
-/**
- * The satchels the shop stocks, smallest first.
- *
- * Shop-wide rather than per product: every bagged item goes into one of these
- * three, so a product only has to say how many of it fit in each. Dimensions in
- * centimetres, cost in cents, both carried over from the old `fees.json`.
- */
+/** The satchels the shop stocks, smallest first. Dimensions in cm, cost in cents. */
 export const BAG_SIZES = [
     {
         size: 'small' as const,
@@ -31,9 +25,7 @@ type BagSize = (typeof BAG_SIZES)[number]
 const LARGEST_BAG = BAG_SIZES[BAG_SIZES.length - 1]!
 
 /**
- * Australia Post's limits for a single domestic parcel. An order past any of
- * them is split across more parcels rather than refused.
- *
+ * Australia Post's limits for a single domestic parcel.
  * @see https://auspost.com.au/business/shipping/shipping-guidelines/size-weight-guidelines
  */
 export const PARCEL_LIMITS = {
@@ -46,7 +38,7 @@ export const PARCEL_LIMITS = {
     minBoxSideCm: 5,
 }
 
-/** A bundle containing itself would otherwise recurse until the stack gives out. */
+/** Guards against a bundle that contains itself. */
 const MAX_COMBO_DEPTH = 5
 
 /** A product and how many of it are being packed, after bundles are expanded. */
@@ -60,7 +52,7 @@ export type PackingUnit = {
 /** One physical thing that gets a postage label. */
 export type Parcel = {
     kind: 'satchel' | 'box'
-    /** What to reach for: "large satchel" or "box". What goes in it is `contents`. */
+    /** What to reach for, e.g. "large satchel". */
     label: string
     dimensions: Packaging
     weightGrams: number
@@ -83,17 +75,8 @@ export type CartProductLine = {
 }
 
 /**
- * Expands bundles into the products they are actually made of.
- *
- * A bundle is a billing concept; the warehouse packs its contents. The ten-pack
- * is ten kits in one satchel, so it has to be measured as ten kits rather than
- * as one opaque item.
- *
- * The bundle's own `weight` is split across the units it expands to, in
- * proportion to how many there are. That keeps the order's total weight exactly
- * what the cart says it is - a bundle's weight already covers its contents, so
- * reading the constituents' own weights instead would both double-count and
- * depend on figures nobody maintains for products only ever sold in a bundle.
+ * Expands bundles into the products they're packed as. The bundle's own weight is
+ * split across the units it expands to, so the order total stays what the cart says.
  */
 export function expandToPackingUnits(
     lines: CartProductLine[],
@@ -183,12 +166,7 @@ function baggedItems(units: PackingUnit[]): BaggedItem[] {
     return items
 }
 
-/**
- * How much of one satchel of the given size an item takes up.
- *
- * A product that fits ten to a large satchel takes a tenth of it, so several
- * products can share one. `null` capacity means it doesn't fit that size at all.
- */
+/** Fraction of one satchel an item takes up, or null if it doesn't fit that size. */
 function share(item: BaggedItem, size: keyof BagCapacity): number {
     const capacity = item.capacity[size]
     return capacity === null ? Infinity : 1 / capacity
@@ -225,11 +203,8 @@ function toSatchel(bag: BagSize, items: BaggedItem[]): Parcel {
 }
 
 /**
- * Packs the bagged part of an order into satchels.
- *
- * Everything in one satchel if it fits - the smallest size that holds it all.
- * Otherwise large satchels are filled one at a time, closing each when the next
- * item would overflow it either by bulk or by Australia Post's weight limit.
+ * Packs the bagged part of an order into satchels: the smallest single size that
+ * holds it all, else large satchels filled one at a time.
  */
 function packSatchels(units: PackingUnit[]): Parcel[] {
     const items = baggedItems(units)
@@ -247,8 +222,7 @@ function packSatchels(units: PackingUnit[]): Parcel[] {
         }
     }
 
-    // Heaviest and bulkiest first, so a part-full satchel is filled with the
-    // small items rather than leaving a big one stranded on its own.
+    // Heaviest and bulkiest first, so part-full satchels get topped up with small items.
     const ordered = [...items].sort(
         (a, b) =>
             share(b, LARGEST_BAG.size) - share(a, LARGEST_BAG.size) ||
@@ -326,16 +300,9 @@ function packBoxes(units: PackingUnit[]): Parcel[] {
 }
 
 /**
- * Puts each `inside` item into a parcel that is already going: no carton, no
- * satchel space, no packaging cost - only its weight, and a line in the
- * parcel's contents so the packer knows to put it in.
- *
- * It goes in beside a product that offers it (a Toolbox in a Ro/Box kit), one
- * per unit of that product, which is the same one-per-robot rule the cart
- * enforces. Should an order somehow carry more than that, the extras ride in
- * whichever parcel has the weight to spare rather than failing the quote.
- *
- * Mutates `parcels`, which `planShipment` has only just built.
+ * Puts each `inside` item into a parcel already going, beside a product that
+ * offers it (one per robot), adding only its weight and a contents line. Extras
+ * ride wherever there's weight to spare. Mutates `parcels`.
  */
 function packInside(units: PackingUnit[], parcels: Parcel[]): void {
     const products = new Map(
@@ -401,12 +368,7 @@ function packInside(units: PackingUnit[], parcels: Parcel[]): void {
     }
 }
 
-/**
- * Australia Post rejects a parcel past any of its limits, so a parcel that
- * can't be split down further - a single carton, or one item too heavy for one
- * satchel - is a data problem and says so rather than being quoted and refused
- * at the counter.
- */
+/** Throws on a parcel that exceeds Australia Post's limits and can't be split further. */
 function assertShippable(parcel: Parcel): void {
     const { length, width, height } = parcel.dimensions
     const sides = [length, width, height]
@@ -443,15 +405,7 @@ function assertShippable(parcel: Parcel): void {
     }
 }
 
-/**
- * Turns an order into the parcels it actually ships as.
- *
- * Each satchel and each carton is its own parcel, quoted separately and summed.
- * An earlier version merged them into one notional parcel by totalling volume,
- * which both described something that doesn't exist - you can't put a carton
- * inside a flat satchel - and undercharged, since two physical parcels are two
- * postages.
- */
+/** Turns an order into the parcels it ships as; each satchel and carton is quoted separately. */
 export function planShipment(units: PackingUnit[]): Shipment {
     const parcels = [...packSatchels(units), ...packBoxes(units)]
     packInside(units, parcels)
@@ -494,19 +448,27 @@ function pluralise(label: string): string {
     return label.endsWith('x') ? `${label}es` : `${label}s`
 }
 
-/**
- * Stripe caps a metadata value at 500 characters and an object at 50 keys, so
- * the per-parcel lines stop here. Well past any real order - it exists so a
- * freak cart can't push out the keys that matter.
- */
+/** Stripe caps metadata at 50 keys, so per-parcel lines stop here. */
 const MAX_LISTED_PARCELS = 20
 
-/**
- * The shipment flattened into metadata's string-only values.
- *
- * One key per parcel, because this is what someone reads to pack the order: each
- * line says what to reach for, what goes in it, and what to declare.
- */
+/** Separator between the four fields of a `parcelN` line. */
+const PARCEL_FIELD_SEPARATOR = ' | '
+
+function formatParcelLine(parcel: Parcel): string {
+    const contents = parcel.contents
+        .map((entry) => `${entry.quantity}x ${entry.name}`)
+        .join(' + ')
+    const { length, width, height } = parcel.dimensions
+
+    return [
+        parcel.label,
+        contents,
+        `${length}x${width}x${height}cm`,
+        `${parcel.weightGrams}g`,
+    ].join(PARCEL_FIELD_SEPARATOR)
+}
+
+/** The shipment flattened into metadata's string-only values, one key per parcel. */
 export function shipmentToMetadata(shipment: Shipment): Record<string, string> {
     const metadata: Record<string, string> = {
         weightGrams: shipment.weightGrams.toString(),
@@ -516,14 +478,77 @@ export function shipmentToMetadata(shipment: Shipment): Record<string, string> {
     }
 
     shipment.parcels.slice(0, MAX_LISTED_PARCELS).forEach((parcel, index) => {
-        const contents = parcel.contents
-            .map((entry) => `${entry.quantity}x ${entry.name}`)
-            .join(' + ')
-        const { length, width, height } = parcel.dimensions
-
-        metadata[`parcel${index + 1}`] =
-            `${parcel.label} | ${contents} | ${length}x${width}x${height}cm | ${parcel.weightGrams}g`
+        metadata[`parcel${index + 1}`] = formatParcelLine(parcel)
     })
 
     return metadata
+}
+
+/** One parcel as it reads back out of metadata, already formatted for display. */
+export type ParcelSummary = {
+    /** What to reach for, e.g. "large satchel". */
+    label: string
+    /** What goes inside, e.g. "10x Ro/Box Kit". */
+    contents: string
+    /** e.g. "48.5x36x5cm". */
+    dimensions: string
+    /** e.g. "2000g". */
+    weight: string
+}
+
+export type ShipmentSummary = {
+    /** Readable summary, e.g. "2 large satchels, 1 box". */
+    description: string
+    parcels: ParcelSummary[]
+    /** Total shipment weight, or null when the metadata didn't carry one. */
+    weightGrams: number | null
+    /** Parcels beyond `MAX_LISTED_PARCELS`, so a packing list can say some are missing. */
+    unlistedParcels: number
+}
+
+/** Reads a `parcelN` line back, anchored on the outer fields so a name may contain the separator. */
+function parseParcelLine(line: string): ParcelSummary | null {
+    const parts = line.split(PARCEL_FIELD_SEPARATOR)
+    if (parts.length < 4) return null
+
+    return {
+        label: parts[0]!,
+        contents: parts.slice(1, -2).join(PARCEL_FIELD_SEPARATOR),
+        dimensions: parts[parts.length - 2]!,
+        weight: parts[parts.length - 1]!,
+    }
+}
+
+/**
+ * Inverse of `shipmentToMetadata`. The metadata is the only record of how an order
+ * was packed. Null when the payment carries no shipment at all.
+ */
+export function parseShipmentMetadata(
+    metadata: Record<string, string> | null | undefined,
+): ShipmentSummary | null {
+    if (!metadata) return null
+
+    const parcels: ParcelSummary[] = []
+    for (let index = 1; index <= MAX_LISTED_PARCELS; index++) {
+        const line = metadata[`parcel${index}`]
+        if (!line) break
+
+        const parcel = parseParcelLine(line)
+        if (parcel) parcels.push(parcel)
+    }
+
+    const description = metadata.packaging
+    if (parcels.length === 0 && !description) return null
+
+    const parcelCount = Number.parseInt(metadata.parcelCount ?? '', 10)
+    const weightGrams = Number.parseInt(metadata.weightGrams ?? '', 10)
+
+    return {
+        description: description ?? '',
+        parcels,
+        weightGrams: Number.isFinite(weightGrams) ? weightGrams : null,
+        unlistedParcels: Number.isFinite(parcelCount)
+            ? Math.max(0, parcelCount - parcels.length)
+            : 0,
+    }
 }

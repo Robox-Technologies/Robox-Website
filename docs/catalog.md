@@ -140,7 +140,8 @@ they pack inside the robot they're bought with.
 Checkout records the order's ship month on the Checkout Session **and** the
 PaymentIntent as `shipsBy` (e.g. `2027-03`), and marks pre-order lines in
 `productSummary` (`Ro/Box V2 x 1 (pre-order, ships 2027-03)`). **An order with
-`shipsBy` is not to be posted until then.**
+`shipsBy` is not to be posted until then.** The internal order email leads with
+"Pre-order - hold this order until March 2027."
 
 It's a snapshot: moving a product's `shipDate` later doesn't change orders
 already placed. Their receipts and `shipsBy` keep the month the customer was

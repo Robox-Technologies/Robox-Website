@@ -1,0 +1,197 @@
+---
+import { faTag } from "@fortawesome/free-solid-svg-icons"
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
+import Button from "@/components/button"
+import ModalDialog from "@/components/modalDialog.astro"
+import roboxImage from "@/images/shop/products/robox/thumbnail.jpg"
+---
+
+<button
+    type="button"
+    id="rename-device-button"
+    class="button-interactive text-black! text-md p-2 text-left flex items-center gap-2 rounded-none w-full justify-start"
+    disabled
+    aria-disabled="true"
+>
+    <FontAwesomeIcon icon={faTag} />
+    Rename Ro/Box
+</button>
+
+<ModalDialog
+    id="rename-device-dialog"
+    closeLabel="Close rename dialog"
+    panelClass="items-center px-8 py-8 text-center sm:px-14 sm:py-10"
+>
+    <img
+        src={roboxImage.src}
+        alt="Ro/Box"
+        class="mb-5 w-48 rounded-2xl object-contain sm:w-56"
+    />
+    <p class="text-lg font-bold text-gray-500">Connected to Ro/Box</p>
+    <h2 id="rename-device-dialog-title" class="mt-2 text-3xl font-extrabold leading-tight text-black sm:text-4xl">
+        Give your Ro/Box a unique name.
+    </h2>
+
+    <div class="mt-8 w-full">
+        <div id="rename-device-form" class="hidden">
+            <div class="flex flex-col items-center gap-3">
+                <label class="sr-only" for="rename-device-input">New name</label>
+                <input
+                    type="text"
+                    id="rename-device-input"
+                    maxlength="16"
+                    autocomplete="off"
+                    placeholder="e.g. Robox42"
+                    class="w-full border-0 border-b-2 border-gray-300 bg-transparent px-2 py-2 text-center text-lg text-black outline-none focus:border-blue"
+                />
+                <p class="text-xs text-gray-500">
+                    1-16 characters: letters, numbers, underscores, or hyphens only.
+                </p>
+                <p id="rename-device-status" class="hidden text-sm text-gray-600">
+                    Renaming - this can take a few seconds...
+                </p>
+                <p id="rename-device-error" class="hidden text-sm text-red-600"></p>
+                <Button type="button" id="rename-device-submit" className="mt-5 rounded-full! border-2 border-blue bg-white! px-8! text-lg font-bold text-blue! shadow-none" disabled>
+                    Done
+                </Button>
+            </div>
+        </div>
+
+        <p id="rename-device-disconnected" class="hidden text-sm text-gray-600">
+            Connect your Ro/Box before renaming it.
+        </p>
+
+        <p id="rename-device-success" class="hidden text-sm">
+            Renamed to <strong id="rename-device-success-name"></strong>.
+            <span id="rename-device-reconnect-status">
+                Your Ro/Box is reconnecting under its new name - this can take up to
+                15 seconds.
+            </span>
+        </p>
+    </div>
+</ModalDialog>
+
+<script>
+    import { pico } from "@/libs/communication/communicate"
+    import { isValidDeviceName } from "@/libs/communication/protocol"
+    import type { PicoState } from "src/types/communication"
+    import { ConnectionStatus } from "src/types/communication"
+
+    const dialog = document.getElementById("rename-device-dialog") as HTMLDialogElement | null
+    const openButton = document.getElementById("rename-device-button") as HTMLButtonElement | null
+    const disconnectedNotice = document.getElementById("rename-device-disconnected") as HTMLParagraphElement | null
+    const form = document.getElementById("rename-device-form") as HTMLDivElement | null
+    const input = document.getElementById("rename-device-input") as HTMLInputElement | null
+    const statusText = document.getElementById("rename-device-status") as HTMLParagraphElement | null
+    const errorText = document.getElementById("rename-device-error") as HTMLParagraphElement | null
+    const submitButton = document.getElementById("rename-device-submit") as HTMLButtonElement | null
+    const successText = document.getElementById("rename-device-success") as HTMLParagraphElement | null
+    const successName = document.getElementById("rename-device-success-name") as HTMLElement | null
+    const reconnectStatus = document.getElementById("rename-device-reconnect-status") as HTMLElement | null
+
+    if (
+        !dialog || !openButton || !disconnectedNotice || !form ||
+        !input || !statusText || !errorText || !submitButton || !successText || !successName ||
+        !reconnectStatus
+    ) {
+        throw new Error("Rename device dialog elements are missing")
+    }
+
+    type View = "disconnected" | "form" | "success"
+
+    let pending = false
+    let currentView: View = "disconnected"
+
+    // Non-null assertions below: the throw above already guarantees these
+    // are non-null, but TS doesn't carry that narrowing into these nested
+    // function bodies since they can outlive the check (same trade-off as
+    // `connectButton!` in the motor calibration Connect stage).
+    function applyView(view: View) {
+        currentView = view
+        disconnectedNotice!.classList.toggle("hidden", view !== "disconnected")
+        form!.classList.toggle("hidden", view !== "form")
+        successText!.classList.toggle("hidden", view !== "success")
+    }
+
+    function updateReconnectStatus(connected: boolean) {
+        reconnectStatus!.textContent = connected
+            ? "It's back online and ready to use."
+            : "Your Ro/Box is reconnecting under its new name - this can take up to 15 seconds."
+    }
+
+    function updateSubmitDisabled() {
+        submitButton!.disabled = pending || !isValidDeviceName(input!.value)
+    }
+
+    function updateOpenButton(connected: boolean) {
+        openButton!.disabled = !connected
+        openButton!.setAttribute("aria-disabled", String(!connected))
+    }
+
+    function resetForm() {
+        pending = false
+        input!.value = ""
+        input!.disabled = false
+        statusText!.classList.add("hidden")
+        errorText!.classList.add("hidden")
+        errorText!.textContent = ""
+        updateSubmitDisabled()
+    }
+
+    async function submit() {
+        if (pending || !isValidDeviceName(input!.value)) return
+
+        pending = true
+        input!.disabled = true
+        submitButton!.disabled = true
+        errorText!.classList.add("hidden")
+        statusText!.classList.remove("hidden")
+
+        try {
+            const name = await pico.renameDevice(input!.value)
+            pending = false
+            successName!.textContent = name
+            updateReconnectStatus(false)
+            applyView("success")
+        } catch (caught) {
+            pending = false
+            input!.disabled = false
+            statusText!.classList.add("hidden")
+            errorText!.textContent = caught instanceof Error ? caught.message : String(caught)
+            errorText!.classList.remove("hidden")
+            updateSubmitDisabled()
+        }
+    }
+
+    openButton.addEventListener("click", (event) => {
+        event.stopPropagation()
+        if (!pico.isConnected()) return
+        resetForm()
+        applyView("form")
+        dialog.showModal()
+    })
+
+    input.addEventListener("input", updateSubmitDisabled)
+    input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return
+        event.preventDefault()
+        void submit()
+    })
+
+    submitButton.addEventListener("click", () => void submit())
+
+    // A disconnect mid-form (not from a rename in flight) sends the student
+    // back to the "connect first" notice rather than leaving a dead form up.
+    // Once renamed, the success view stays up regardless - `pico` is already
+    // retrying the reconnect on its own (see `reconnectAfterRename` in
+    // communicate.ts) - and this just reflects that progress in its text.
+    pico.on("stateChange", (state: PicoState) => {
+        updateOpenButton(state.connectionStatus === ConnectionStatus.CONNECTED)
+        if (currentView === "success") {
+            updateReconnectStatus(state.connectionStatus === ConnectionStatus.CONNECTED)
+            return
+        }
+        if (!dialog!.open) return
+        applyView(state.connectionStatus === ConnectionStatus.CONNECTED ? "form" : "disconnected")
+    })
+</script>

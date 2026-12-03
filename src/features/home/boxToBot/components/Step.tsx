@@ -5,10 +5,14 @@ interface StepProps {
     image: string
 }
 const stepColours = ['bg-blue', 'bg-red', 'bg-green', 'bg-yellow']
-const firstStep = 1;
-const numSteps = 4;
-export default function Step({ stepNumber, title, description, image }: StepProps) {
-
+const firstStep = 1
+const numSteps = 4
+export default function Step({
+    stepNumber,
+    title,
+    description,
+    image,
+}: StepProps) {
     return (
         <div
             className={`step
@@ -27,9 +31,7 @@ export default function Step({ stepNumber, title, description, image }: StepProp
                     <p className=" text-white text-lg">{description}</p>
                 </div>
             </div>
-            {/* Decorative: the title and description above already say what
-                this step is. Its desktop counterpart in boxToBot.astro is
-                hidden from assistive tech for the same reason. */}
+            {/* Decorative — the title and description above already say what this step is. */}
             <img
                 src={image}
                 alt=""

@@ -7,20 +7,14 @@ import { sendOrderEmail } from '@/features/emails/utils/sendOrderEmail.server'
 const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET
 
 /**
- * The session, with everything the order emails read.
- *
- * Always re-fetched rather than taken from the event payload: the payload is
- * rendered at the endpoint's configured API version and carries no expansions,
- * so `line_items` — which is where the item names and charged amounts now come
- * from — would be missing.
+ * The session, with everything the order emails read. Re-fetched rather than taken from
+ * the event payload, which carries no expansions; `line_items.data.price.product` is
+ * four levels deep, which is Stripe's cap.
  */
 function loadSession(id: string): Promise<Stripe.Checkout.Session> {
     return stripeAPI.checkout.sessions.retrieve(id, {
         expand: [
             'line_items',
-            // The receipt tells postage from the order's items by a marker on
-            // the line's product, so the product has to come back whole, not
-            // as an id. Four levels, which is Stripe's limit on a retrieve.
             'line_items.data.price.product',
             'payment_intent',
             'payment_intent.payment_method',
@@ -86,9 +80,7 @@ export const POST = (async ({ request }) => {
     // only runs once the signature above has been verified.
     try {
         switch (event.type) {
-            // The customer finished checkout. For an immediate method the money
-            // is already there; for a delayed one this is the order being
-            // placed, and `async_payment_*` closes it out later.
+            // Checkout finished. Delayed methods are closed out later by `async_payment_*`.
             case 'checkout.session.completed':
             case 'checkout.session.async_payment_succeeded': {
                 const session = await loadSession(event.data.object.id)
@@ -134,10 +126,7 @@ export const POST = (async ({ request }) => {
         }
     } catch (error) {
         console.error('[stripe-webhook] error processing email:', error)
-        // Answer with a failure so Stripe retries. An order email that didn't
-        // send is worth another attempt - a Resend outage is transient, and the
-        // alternative is a customer who paid and heard nothing. Stripe backs
-        // off and eventually gives up, so a permanently failing send can't loop.
+        // Fail so Stripe retries; it backs off and gives up, so this can't loop.
         return new Response('Error processing webhook', { status: 500 })
     }
 

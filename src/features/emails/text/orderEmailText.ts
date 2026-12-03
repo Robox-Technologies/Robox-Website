@@ -1,18 +1,9 @@
 import type { OrderItem } from '@/features/emails/components/OrderSummary'
+import type { PackingSummary } from '@/features/emails/components/PackingList'
 
 /**
- * Plain-text bodies for the transactional emails.
- *
- * Ported from the original site's success.txt / failure.txt and the
- * partials/summary.txt / partials/signature.txt fragments, which were assembled
- * by `{{token}}` replacement.
- *
- * These are hand-written rather than derived from the HTML. jsx-email's
- * `render(el, { plainText: true })` runs the markup through html-to-text, which
- * renders every link twice ("hello@robox.com.au hello@robox.com.au",
- * "+61 422 987 506 tel:+61422987506"), runs the three social URLs together on
- * one line, uppercases headings, and leaks the masthead link URL as the first
- * line of the message.
+ * Plain-text bodies for the transactional emails. Hand-written, not derived from
+ * the HTML — jsx-email's `plainText` render mangles links, headings and socials.
  */
 
 export interface OrderEmailTextData {
@@ -33,7 +24,7 @@ export interface OrderEmailTextData {
     address: string
     /** Newline-separated payment-method details. */
     billing: string
-    /** The month a pre-order ships, e.g. "March 2027"; receipt only. */
+    /** When a pre-order ships, "in March 2027" or "soon"; receipt only. */
     shipsWhen?: string
 }
 
@@ -111,4 +102,71 @@ If you believe this is a mistake, please contact us at hello@robox.com.au for as
 
 
 ${SIGNATURE}`
+}
+
+/** What the internal order email needs on top of the customer-facing fields. */
+export interface InternalOrderTextData extends OrderEmailTextData {
+    /** The customer's email address. */
+    to: string
+    packing: PackingSummary | null
+    /** A pre-order's ship month, e.g. "March 2027"; absent for an order to post now. */
+    holdUntil?: string
+    testMode: boolean
+}
+
+function buildPacking(packing: PackingSummary | null): string {
+    if (!packing || packing.parcels.length === 0) {
+        return packing?.description
+            ? `${packing.description} - no parcel breakdown was recorded for this order.`
+            : 'No packing plan was recorded for this order. Pack it by hand from the items above.'
+    }
+
+    const parcels = packing.parcels
+        .map(
+            (parcel, index) =>
+                `${index + 1}. ${parcel.label}: ${parcel.contents} - ${parcel.dimensions}, ${parcel.weight}`,
+        )
+        .join('\n')
+
+    const total = packing.totalWeight
+        ? `\nTotal weight: ${packing.totalWeight}`
+        : ''
+    const unlisted =
+        packing.unlistedParcels > 0
+            ? `\n+ ${packing.unlistedParcels} further parcel${packing.unlistedParcels === 1 ? '' : 's'} not listed - see the payment in Stripe for the full plan.`
+            : ''
+
+    return `${packing.description}${total}\n\n${parcels}${unlisted}`
+}
+
+/** Subject line for the internal notice. `testMode` comes from Stripe's `livemode`. */
+export function buildInternalOrderSubject(data: InternalOrderTextData): string {
+    const prefix = data.testMode ? '[TEST] ' : ''
+    return `${prefix}New order - ${data.name} (${data.orderId})`
+}
+
+/** The internal fulfilment notice. No signature block — it goes to our own inbox. */
+export function buildInternalOrderText(data: InternalOrderTextData): string {
+    const banner = data.testMode
+        ? '[TEST] Sandbox payment - do not pack or post this order.\n\n'
+        : ''
+    const hold = data.holdUntil
+        ? `Pre-order - hold this order until ${data.holdUntil}.\n\n`
+        : ''
+
+    return `${banner}${hold}New order from ${data.name}
+
+Customer: ${data.name}
+Email: ${data.to}
+Shipping: ${data.shippingMethod ?? 'Not recorded'}
+
+Deliver to:
+${data.address}
+
+
+PACKAGING
+${buildPacking(data.packing)}
+
+
+${buildSummary(data)}`
 }

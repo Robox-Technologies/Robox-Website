@@ -1,4 +1,8 @@
-import type { ProjectType, UserProject } from 'src/types/projects'
+import type {
+    ProjectType,
+    UserExtensions,
+    UserProject,
+} from 'src/types/projects'
 import type { ExtensionKey } from 'src/types/extensions'
 import extensions from '@/data/extensions.json'
 import DOMPurify from 'dompurify'
@@ -8,13 +12,8 @@ import { getDB, persist, PROJECTS_TABLE } from '@/utils/db'
 const ExtensionKeys = Object.keys(extensions) as ExtensionKey[]
 
 /**
- * Fills in fields a stored project predates or is missing.
- *
- * Projects saved before `type`/`code` existed have neither, and an absent
- * `type` is not `'block'` — which is enough to make the block editor treat a
- * perfectly good project as someone else's and refuse to load its blocks. So
- * every read normalises rather than trusting the stored shape, and the first
- * subsequent `editProject` writes the filled-in project back.
+ * Fills in fields a stored project predates. An absent `type` isn't `'block'`, which is
+ * enough for the block editor to refuse a perfectly good project, so every read normalises.
  */
 function normalizeProject(stored: Record<string, unknown>): UserProject {
     const type: ProjectType =
@@ -31,13 +30,12 @@ function normalizeProject(stored: Record<string, unknown>): UserProject {
         stored.extensions && typeof stored.extensions === 'object'
             ? (stored.extensions as Record<string, unknown>)
             : {}
-    const extensions = ExtensionKeys.reduce(
-        (acc, key) => {
-            acc[key] = storedExtensions[key] === true
-            return acc
-        },
-        {} as Record<ExtensionKey, boolean>,
-    )
+    // Unset keys stay unset: the block editor fills them in from the workspace.
+    const extensions: UserExtensions = {}
+    for (const key of ExtensionKeys) {
+        const value = storedExtensions[key]
+        if (typeof value === 'boolean') extensions[key] = value
+    }
 
     return {
         name:
@@ -102,9 +100,7 @@ export async function getProjects(): Promise<Record<string, UserProject>> {
         ),
     )
 }
-// `type` defaults to 'block' since that's the only editor the UI can create
-// or open today — a python editor can pass 'python' once it exists, with no
-// further backend changes needed.
+// 'block' is the only type the UI can create today.
 export async function createProject(
     type: ProjectType = 'block',
 ): Promise<string> {
@@ -118,29 +114,38 @@ export async function createProject(
     return id
 }
 /**
- * Adopts a project parsed out of a `.robox` file, as the original's
- * `importProject` did. The payload is untrusted, so fields are copied across
- * one at a time onto a fresh empty project rather than spread — that keeps
- * unknown keys (and `__proto__`) out, and fills in anything the file omits.
- * Returns the new project's id, or null if the payload isn't a project.
+ * Adopts a project parsed out of a `.robox` file. Fields are copied one at a time onto a
+ * fresh project rather than spread, since the payload is untrusted. Null if it isn't one.
  */
 export async function importProject(payload: unknown): Promise<string | null> {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         return null
     }
     const incoming = payload as Record<string, unknown>
-    if (typeof incoming.name !== 'string' || !('workspace' in incoming)) {
+    if (typeof incoming.name !== 'string') {
         return null
     }
 
-    // Only the block editor's .robox format is importable today.
-    const project = generateEmptyProject('block')
+    // Python exports carry `code`, not `workspace`; anything else is treated
+    // as a block export, which must have a `workspace` key (even if null).
+    const type: ProjectType = incoming.type === 'python' ? 'python' : 'block'
+    if (type === 'python') {
+        if (typeof incoming.code !== 'string') return null
+    } else if (!('workspace' in incoming)) {
+        return null
+    }
+
+    const project = generateEmptyProject(type)
     project.name = incoming.name
     project.time = dayjs()
-    project.workspace =
-        incoming.workspace && typeof incoming.workspace === 'object'
-            ? (incoming.workspace as Record<string, unknown>)
-            : null
+    if (type === 'python') {
+        project.code = incoming.code as string
+    } else {
+        project.workspace =
+            incoming.workspace && typeof incoming.workspace === 'object'
+                ? (incoming.workspace as Record<string, unknown>)
+                : null
+    }
     // Thumbnails are data URLs rendered straight into an <img src>.
     project.thumbnail =
         typeof incoming.thumbnail === 'string' && incoming.thumbnail
@@ -196,6 +201,43 @@ export async function getProject(id: string): Promise<UserProject | null> {
     const row = res.values?.[0]
     return row ? parseProject(row.id, row.data) : null
 }
+/** Downloads a project as a `.robox` file (JSON), named after the project. */
+export async function exportProject(id: string): Promise<boolean> {
+    if (typeof window === 'undefined') return false
+    const project = await getProject(id)
+    if (!project) return false
+
+    const payload = {
+        name: project.name,
+        type: project.type,
+        workspace: project.workspace,
+        code: project.code,
+        thumbnail: project.thumbnail,
+        extensions: project.extensions,
+        sensors: project.sensors,
+    }
+    const blob = new Blob([JSON.stringify(payload)], {
+        type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    try {
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${sanitizeFileName(project.name)}.robox`
+        link.click()
+    } finally {
+        URL.revokeObjectURL(url)
+    }
+    return true
+}
+
+// A `download` filename isn't a path, but stray slashes/control characters
+// would still make for a confusing save-as suggestion.
+function sanitizeFileName(name: string): string {
+    const cleaned = name.replace(/[\\/:*?"<>| -]/g, '_').trim()
+    return cleaned || 'project'
+}
+
 export async function renameProject(
     id: string,
     newName: string,

@@ -1,12 +1,4 @@
-/**
- * End-to-end tests for the framed upload, against a mock board.
- *
- * The mock mirrors src/framed.py: sequence checks, cumulative ACKs, NAK on a
- * gap, and a verdict on END built from a running CRC over what it actually
- * stored. That is what makes these tests worth something. They exercise the
- * refusal path in particular, which is the behaviour that stops a truncated
- * program being run.
- */
+/** End-to-end framed upload against a mock board mirroring src/framed.py. */
 
 import { describe, expect, it } from 'vitest'
 
@@ -38,12 +30,7 @@ interface MockOptions {
     silent?: boolean
 }
 
-/**
- * A transport wired straight to a mock board.
- *
- * Replies are looped back through `ingest`, which is the same path a real
- * transport uses, so the line routing and frame unwrapping are under test too.
- */
+/** A transport wired to a mock board, looping replies back through `ingest`. */
 class MockTransport extends BaseTransport {
     private reader = new FrameReader()
     private expected = 0
@@ -58,6 +45,8 @@ class MockTransport extends BaseTransport {
 
     stored = ''
     dropped = 0
+    uploads = 0
+    verificationRequests = 0
 
     constructor(
         pico: Pico,
@@ -113,7 +102,20 @@ class MockTransport extends BaseTransport {
     }
 
     private apply(frame: Frame): void {
-        if (frame.kind === Kind.BEGIN) {
+        if (frame.kind === Kind.COMMAND) {
+            const command = frameText(frame)
+            if (command.startsWith('verify_program_')) {
+                this.verificationRequests += 1
+                const requested = command.slice('verify_program_'.length)
+                const actual = programChecksum(this.stored)
+                    .toString(16)
+                    .padStart(8, '0')
+                this.reply(
+                    `{"type":"verified","message":{"ok":${requested === actual}}}`,
+                )
+            }
+        } else if (frame.kind === Kind.BEGIN) {
+            this.uploads += 1
             const [count] = frameText(frame).split(',')
             this.expectedLines = Number.parseInt(count, 10)
             this.storedLines = []
@@ -261,9 +263,8 @@ describe('uploadProgram', () => {
     })
 
     it('verifies two uploads in a row on one connection', async () => {
-        // Without BEGIN acting as a resync point, the second upload restarts
-        // at sequence 0 while the board still expects N, so every frame reads
-        // as a stale duplicate and the upload is silently ignored.
+        // Without BEGIN as a resync point, the second upload's frames all read as
+        // stale duplicates and are silently ignored.
         const transport = build()
 
         const first = await uploadProgram(transport, program)
@@ -292,6 +293,41 @@ describe('uploadProgram', () => {
 })
 
 describe('Pico.runCode gating', () => {
+    it('does not upload the same verified program twice', async () => {
+        const pico = new Pico()
+        const transport = new MockTransport(pico)
+        const internals = pico as unknown as {
+            communication: MockTransport
+            protocolVersion: number
+        }
+        internals.communication = transport
+        internals.protocolVersion = 2
+
+        await pico.sendCode(program)
+        await pico.sendCode(program)
+
+        expect(transport.uploads).toBe(1)
+    })
+
+    it('verifies the persisted program after a board restart', async () => {
+        const pico = new Pico()
+        const transport = new MockTransport(pico)
+        const internals = pico as unknown as {
+            communication: MockTransport
+            protocolVersion: number
+        }
+        internals.communication = transport
+        internals.protocolVersion = 2
+
+        await pico.sendCode(program)
+        pico.restart()
+        await pico.sendCode(program)
+        pico.runCode()
+
+        expect(transport.uploads).toBe(1)
+        expect(transport.verificationRequests).toBe(2)
+    })
+
     it('refuses to run before a verified upload', () => {
         const pico = new Pico()
         const errors: string[] = []

@@ -6,13 +6,16 @@ import react from '@astrojs/react'
 import tailwindcss from '@tailwindcss/vite'
 import svgr from 'vite-plugin-svgr'
 import type { AstroIntegration } from 'astro'
-import {  join } from 'path'
-import node from '@astrojs/node';
+import { join } from 'path'
+import node from '@astrojs/node'
 import { promises as fs } from 'fs'
 import mdx from '@astrojs/mdx'
 import sitemap from '@astrojs/sitemap'
+import { unified } from '@astrojs/markdown-remark'
 import RoboxSectionize from './astro/integrations/markdown/roboxSectionize'
 import { reloadFeatureActions } from './astro/vite/reloadFeatureActions'
+import { syncPyodideAssets } from './astro/integrations/pyodide/syncPyodideAssets'
+import { syncRoboxlibAssets } from './astro/integrations/roboxlib/syncRoboxlibAssets'
 import { isNoindex, PRODUCTION_ORIGIN } from './src/data/seo'
 
 export default defineConfig({
@@ -28,7 +31,7 @@ export default defineConfig({
      * PRODUCTION_ORIGIN is also kept out of search; see src/data/seo.ts.
      */
     site: process.env.SITE_URL ?? PRODUCTION_ORIGIN,
-    output: "static",
+    output: 'static',
     /*
      * Vite only exposes `PUBLIC_`-prefixed variables to client code, so the
      * publishable key has to be declared here to reach the browser under its
@@ -62,6 +65,8 @@ export default defineConfig({
         },
     },
     integrations: [
+        syncPyodideAssets(),
+        syncRoboxlibAssets(),
         react(),
         mdx(),
         // No sitemap in the iOS bundle: it ships as a Capacitor app off the
@@ -69,9 +74,7 @@ export default defineConfig({
         process.env.IOS_BUILD === 'true'
             ? undefined
             : sitemap({
-                  // Same list Meta.astro marks `noindex` from, so a page can't
-                  // end up telling crawlers to skip it and then inviting them
-                  // in through the sitemap.
+                  // Same list Meta.astro marks `noindex` from, so the two can't disagree.
                   filter: (page) => !isNoindex(new URL(page).pathname),
               }),
         process.env.IOS_BUILD === 'true' ? transformIOSBuild() : undefined,
@@ -89,7 +92,7 @@ export default defineConfig({
             {
                 hostname: 'robox.com.au',
                 protocol: 'https:',
-            }
+            },
         ],
     },
     vite: {
@@ -113,7 +116,7 @@ export default defineConfig({
         },
     },
     markdown: {
-        remarkPlugins: [RoboxSectionize],
+        processor: unified({ remarkPlugins: [RoboxSectionize] }),
     },
 })
 function transformIOSBuild(): AstroIntegration {

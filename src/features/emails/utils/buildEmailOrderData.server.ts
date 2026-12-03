@@ -1,10 +1,17 @@
 import type { Stripe } from 'stripe'
 
 import type { OrderItem } from '@/features/emails/components/OrderSummary'
+import type { PackingSummary } from '@/features/emails/components/PackingList'
 import { resolveBilling } from '@/utils/server/stripe/resolveBilling.server'
 import { formatMoney } from '@/utils/formatPrice'
-import { shipsWhen, isShipDate } from '@/features/catalog/utils/formatShipDate'
-import { SHIPPING_PRODUCT_MARKER } from '@/features/shop/checkout/utils/shippingLineItem'
+import {
+    formatShipDate,
+    isShipDate,
+    shipsWhen,
+} from '@/features/catalog/utils/formatShipDate'
+import { isShippingLine } from '@/features/shop/checkout/utils/shippingLineItem'
+import { resolveShippingProductId } from '@/utils/server/stripe/shippingProduct.server'
+import { parseShipmentMetadata } from '@/features/shop/checkout/utils/packaging.server'
 
 export interface EmailOrderData {
     to: string
@@ -20,20 +27,39 @@ export interface EmailOrderData {
     billing: string
     /** When a pre-order ships, "in March 2027" or "soon"; undefined otherwise. */
     shipsWhen?: string
+    /** A pre-order's ship month, e.g. "March 2027": don't post before it. Internal email only. */
+    holdUntil?: string
+    /** How the order was packed, from the PaymentIntent metadata. Internal email only. */
+    packing: PackingSummary | null
+    /** Whether the payment was taken in Stripe's sandbox; the internal subject says so. */
+    testMode: boolean
+}
+
+/**
+ * The packing plan recorded on the PaymentIntent. Read back rather than re-planned,
+ * since the metadata is the only record of what the postage was quoted on.
+ */
+function toPackingSummary(
+    metadata: Stripe.Metadata | null | undefined,
+): PackingSummary | null {
+    const shipment = parseShipmentMetadata(metadata)
+    if (!shipment) return null
+
+    return {
+        description: shipment.description,
+        parcels: shipment.parcels,
+        totalWeight:
+            shipment.weightGrams === null
+                ? undefined
+                : `${shipment.weightGrams}g`,
+        unlistedParcels: shipment.unlistedParcels,
+    }
 }
 
 /**
  * Turns a completed Checkout Session into the strings the order emails render.
- *
- * Everything comes off the session, which is the same object the customer's
- * summary was drawn from - so the receipt cannot disagree with what they saw.
- * That replaces reading amounts out of PaymentIntent metadata and re-resolving
- * product names against the catalog: `line_items` already carries the name and
- * the charged amount for each line, in the currency the order was presented in.
- *
- * Amounts are formatted with the session's own currency rather than assumed to
- * be AUD, so a receipt for a converted order reads in the currency the customer
- * actually paid.
+ * Everything comes off the session, in its own currency, so the receipt can't
+ * disagree with the summary the customer saw.
  */
 export async function buildEmailOrderData(
     session: Stripe.Checkout.Session,
@@ -55,21 +81,20 @@ export async function buildEmailOrderData(
             ? session.payment_intent
             : session.payment_intent?.id
 
-    // Postage rides in as a line item so the wallets don't ask for an address
-    // (see `createCheckoutSession`), which means it has to be told apart from
-    // the things the customer actually ordered. Matched on the product's marker
-    // metadata rather than its name, so renaming the product can't break this.
+    // Postage rides in as a line item (see `createCheckoutSession`), so it has to be
+    // told apart from what the customer ordered.
     const lines = session.line_items?.data ?? []
-    const isPostage = (line: Stripe.LineItem) => {
-        const product = line.price?.product
-        if (!product || typeof product === 'string' || product.deleted) {
-            return false
-        }
-        return (
-            product.metadata?.[SHIPPING_PRODUCT_MARKER.key] ===
-            SHIPPING_PRODUCT_MARKER.value
-        )
-    }
+
+    // `isShippingLine` needs `line_items.data.price.product` expanded; resolving the id
+    // as well covers a session loaded without it.
+    const shippingProductId = lines.some(
+        (line) => typeof line.price?.product === 'string',
+    )
+        ? await resolveShippingProductId()
+        : null
+
+    const isPostage = (line: Stripe.LineItem) =>
+        isShippingLine(line, shippingProductId)
 
     const postageLine = lines.find(isPostage)
 
@@ -80,10 +105,8 @@ export async function buildEmailOrderData(
             // price nickname, so it is what the customer saw in their summary.
             name: line.description ?? 'Item',
             quantity: line.quantity ?? 1,
-            // `amount_subtotal`, not `amount_total`: Stripe spreads a discount
-            // across every line, so totals here would show the reduction a
-            // second time alongside the discount row and the figures would not
-            // add up.
+            // `amount_subtotal`: Stripe spreads a discount across lines, which would
+            // double-count it against the discount row.
             subtotal: money(line.amount_subtotal),
         }))
 
@@ -91,9 +114,7 @@ export async function buildEmailOrderData(
     // the row when one actually applied.
     const discountMinor = session.total_details?.amount_discount ?? 0
 
-    // The service the customer chose. Recorded on the intent when the session
-    // was created, since the postage line item carries only an amount - the
-    // summary falls back to a plain "Shipping" without it.
+    // Recorded on the intent at session creation; the postage line item carries only an amount.
     const intent =
         typeof session.payment_intent === 'string'
             ? null
@@ -116,14 +137,10 @@ export async function buildEmailOrderData(
         to: session.customer_details?.email ?? '',
         name: name || 'Customer',
         date,
-        // The PaymentIntent id is what shows against the payment in Stripe and
-        // on the customer's bank statement; the session id means nothing to
-        // them. Falls back to the session for an order that never got that far.
+        // The PaymentIntent id is what shows on the bank statement; the session id doesn't.
         orderId: paymentIntentId ?? session.id,
         items,
-        // Falls back to `shipping_cost` for orders placed before postage
-        // became a line item, so re-sending an old receipt still shows what was
-        // charged rather than zero.
+        // `shipping_cost` covers orders placed before postage became a line item.
         shipping: money(
             postageLine?.amount_subtotal ??
                 session.shipping_cost?.amount_subtotal ??
@@ -135,5 +152,10 @@ export async function buildEmailOrderData(
         address,
         billing,
         shipsWhen: shipsWhenText,
+        // The month itself, even once passed: the packer needs the date, not "soon".
+        holdUntil: isShipDate(shipsBy) ? formatShipDate(shipsBy) : undefined,
+        packing: toPackingSummary(intent?.metadata),
+        // `livemode` is which set of keys took the payment, so it can't drift from a hostname.
+        testMode: !session.livemode,
     }
 }

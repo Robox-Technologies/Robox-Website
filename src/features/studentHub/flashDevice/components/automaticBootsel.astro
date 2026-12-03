@@ -1,0 +1,64 @@
+---
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faBolt, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import Button from '@/components/button';
+---
+<div class="automaticBootsel flex flex-col items-start gap-3">
+    <p class="text-gray-800">Plug your Ro/Box into this computer with a USB cable, and we'll restart it in update mode.</p>
+    <Button id="flash-connect" className="bg-blue">
+        <FontAwesomeIcon icon={faBolt} className="busyIcon mr-2" />
+        <FontAwesomeIcon icon={faSpinner} className="busySpinner mr-2 hidden! fa-spin" />
+        Reboot via USB
+    </Button>
+</div>
+<script>
+    import { pico } from "@/libs/communication/communicate";
+    import { dispatchFlashAdvance, setButtonBusy } from "../stage";
+    import { toast } from "@/libs/ui/toast";
+
+    // Astro includes this script once however many instances render, so wire up each one.
+    document.querySelectorAll<HTMLDivElement>(".automaticBootsel").forEach((root) => {
+        const connectButton = root.querySelector<HTMLButtonElement>("#flash-connect");
+        if (!connectButton) throw new Error("Automatic bootsel elements not found");
+
+        // BOOTSEL needs a wired connection. Without Web Serial the manual steps are the only path.
+        if (!("serial" in navigator)) {
+            root.classList.add("hidden");
+            return;
+        }
+
+        const dialog = root.closest("dialog");
+        const ownStage = root.closest<HTMLElement>(".stageFlowStage");
+        const isActive = () => !!dialog?.open && !ownStage?.classList.contains("hidden");
+
+        const failed = (message: string) =>
+            toast.danger({ title: "Couldn't Reach Your Ro/Box", message: `${message} You can try again, or do it by hand below.` });
+
+        // Open USB port: reboot through it. Otherwise (Bluetooth or nothing):
+        // switch to USB, pick the port, wait for it to open, then reboot.
+        // No waiting for proof: Step 2 only accepts the update-mode drive.
+        async function rebootViaUsb() {
+            if (!pico.hasOpenUsbPort()) {
+                if (pico.getState().communicationMethod !== "USB") await pico.setCommunicationMethod("USB");
+                try {
+                    await pico.request();
+                } catch {
+                    return; // Picker cancelled.
+                }
+                if (!pico.hasOpenUsbPort()) return failed("We couldn't open the USB port.");
+            }
+
+            if (!(await pico.rebootIntoBootloader())) return failed("We couldn't send the restart over USB.");
+            if (isActive()) dispatchFlashAdvance(root, "flash");
+        }
+
+        connectButton.addEventListener("click", async () => {
+            setButtonBusy(connectButton, true);
+            try {
+                await rebootViaUsb();
+            } finally {
+                setButtonBusy(connectButton, false);
+            }
+        });
+    });
+</script>

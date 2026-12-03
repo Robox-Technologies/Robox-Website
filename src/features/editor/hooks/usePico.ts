@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { pico } from '@/libs/communication/communicate'
+import type { PaletteColorName } from '@/data/colorPalette'
 import type { PicoState, CommunicationMethod } from 'src/types/communication'
 import { ConnectionStatus, FirmwareStatus } from 'src/types/communication'
 import { getGeneratedCode } from '@/features/editor/state/codeProvider'
@@ -37,21 +38,21 @@ export function usePico() {
         pico.restart()
     }, [])
 
-    const colorCalibrate = useCallback(() => {
-        pico.colorCalibrate()
+    const colorCalibrate = useCallback((name: PaletteColorName) => {
+        pico.colorCalibrate(name)
     }, [])
 
-    const sendCode = useCallback(async () => {
+    const colorResetColor = useCallback((name: PaletteColorName) => {
+        pico.colorResetColor(name)
+    }, [])
+
+    const sendAndRunCode = useCallback(async () => {
         const code = await getGeneratedCode()
-        await pico.sendCode(code)
+        await pico.sendAndRunCode(code)
     }, [])
 
     const runCode = useCallback(() => {
         pico.runCode()
-    }, [])
-
-    const bootloaderMode = useCallback(() => {
-        pico.bootloaderMode()
     }, [])
 
     return {
@@ -66,8 +67,12 @@ export function usePico() {
         isConnected: state.connectionStatus === ConnectionStatus.CONNECTED,
         isConnecting: state.connectionStatus === ConnectionStatus.CONNECTING,
         isFirmwareUpToDate: state.firmwareStatus === FirmwareStatus.UP_TO_DATE,
+        // NO_RESPONSE means the board never answered the firmware check at
+        // all, which is what pre-2.0.0 firmware does - treat it the same as
+        // a confirmed OUT_OF_DATE reply.
         isFirmwareOutOfDate:
-            state.firmwareStatus === FirmwareStatus.OUT_OF_DATE,
+            state.firmwareStatus === FirmwareStatus.OUT_OF_DATE ||
+            state.firmwareStatus === FirmwareStatus.NO_RESPONSE,
 
         // Actions
         setCommunicationMethod,
@@ -75,8 +80,8 @@ export function usePico() {
         disconnect,
         restart,
         colorCalibrate,
-        sendCode,
+        colorResetColor,
+        sendAndRunCode,
         runCode,
-        bootloaderMode,
     }
 }

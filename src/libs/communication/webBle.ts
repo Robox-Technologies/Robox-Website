@@ -7,6 +7,7 @@
 import { UART_CHARACTERISTIC, UART_SERVICE } from './protocol'
 import { BleTransport, NOT_FOUND_MESSAGE } from './bleTransport'
 import { errorMessage } from './transportBase'
+import { stageWrap, withTimeout } from './connectionDiagnostics'
 
 /** 16-bit UUID expanded to the full Bluetooth base UUID. */
 function numberToUUID(value: number): string {
@@ -42,20 +43,68 @@ export class BluetoothCommunication extends BleTransport {
     }
 
     async connect(device: BluetoothDevice): Promise<void> {
+        await this.attach(device)
+    }
+
+    /**
+     * Rejoins the same already-permitted device - e.g. after a rename, where
+     * the AT09 module drops the link on its own and comes back advertising
+     * under its new name, but the underlying device identity (and this
+     * permission grant) is unchanged. Skips `requestDevice()` entirely.
+     */
+    async reconnect(): Promise<void> {
+        if (!this.device) {
+            throw new Error('No previously connected Ro/Box to reconnect to.')
+        }
+
+        await this.attach(this.device)
+    }
+
+    private async attach(device: BluetoothDevice): Promise<void> {
         this.device = device
-        this.server = (await device.gatt?.connect()) ?? null
+        this.server =
+            (await stageWrap(
+                'connect',
+                withTimeout(
+                    device.gatt?.connect() ??
+                        Promise.reject(
+                            new Error('Bluetooth GATT is unavailable'),
+                        ),
+                    10000,
+                    'Bluetooth connection timed out',
+                ),
+                'bluetooth',
+            )) ?? null
 
         const service =
-            (await this.server?.getPrimaryService(SERVICE_UUID)) ?? null
+            (await stageWrap(
+                'service',
+                this.server?.getPrimaryService(SERVICE_UUID) ??
+                    Promise.reject(
+                        new Error('Bluetooth GATT server is unavailable'),
+                    ),
+                'bluetooth',
+            )) ?? null
         this.characteristic =
-            (await service?.getCharacteristic(CHARACTERISTIC_UUID)) ?? null
+            (await stageWrap(
+                'characteristic',
+                service?.getCharacteristic(CHARACTERISTIC_UUID) ??
+                    Promise.reject(
+                        new Error('Bluetooth service is unavailable'),
+                    ),
+                'bluetooth',
+            )) ?? null
 
         if (!this.server || !this.characteristic) {
             throw new Error('Could not connect to Ro/Box! Try resetting it?')
         }
 
-        await this.characteristic.startNotifications()
-        this.device.addEventListener(
+        await stageWrap(
+            'notify',
+            this.characteristic.startNotifications(),
+            'bluetooth',
+        )
+        device.addEventListener(
             'gattserverdisconnected',
             this.disconnectedBound,
         )
@@ -84,10 +133,8 @@ export class BluetoothCommunication extends BleTransport {
     }
 
     private handleDisconnected(): void {
-        // No name check: the listener is bound to our own device, and
-        // `requestDevice` already filtered on the UART service. Matching on a
-        // 'RoBox' prefix silently missed boards named anything else, leaving the
-        // app sitting in CONNECTED with nothing on the other end.
+        // No name check: the listener is bound to our device and `requestDevice` already
+        // filtered on the UART service.
         void this.parent.disconnect()
     }
 
@@ -110,7 +157,8 @@ export class BluetoothCommunication extends BleTransport {
                 this.server.disconnect()
             }
 
-            this.device = null
+            // `device` is kept deliberately - it's what `reconnect()` rejoins
+            // without a fresh `requestDevice()` picker (e.g. after a rename).
             this.server = null
             this.characteristic = null
             this.resetBuffer()
