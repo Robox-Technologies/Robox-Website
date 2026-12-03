@@ -66,7 +66,7 @@ export type Parcel = {
     weightGrams: number
     packagingCents: number
     /** What goes inside, so the parcel can be picked without re-deriving it. */
-    contents: Array<{ name: string; quantity: number }>
+    contents: Array<{ internalName: string; name: string; quantity: number }>
 }
 
 export type Shipment = {
@@ -194,15 +194,21 @@ function share(item: BaggedItem, size: keyof BagCapacity): number {
     return capacity === null ? Infinity : 1 / capacity
 }
 
-function summarise(items: BaggedItem[]): Array<{
-    name: string
-    quantity: number
-}> {
-    const counts = new Map<string, number>()
-    for (const item of items) {
-        counts.set(item.product.name, (counts.get(item.product.name) ?? 0) + 1)
+function summarise(items: BaggedItem[]): Parcel['contents'] {
+    const counts = new Map<string, Parcel['contents'][number]>()
+    for (const { product } of items) {
+        const entry = counts.get(product.internalName)
+        if (entry) {
+            entry.quantity += 1
+        } else {
+            counts.set(product.internalName, {
+                internalName: product.internalName,
+                name: product.name,
+                quantity: 1,
+            })
+        }
     }
-    return [...counts].map(([name, quantity]) => ({ name, quantity }))
+    return [...counts.values()]
 }
 
 function toSatchel(bag: BagSize, items: BaggedItem[]): Parcel {
@@ -305,12 +311,94 @@ function packBoxes(units: PackingUnit[]): Parcel[] {
                 dimensions: packaging.dimensions,
                 weightGrams: Math.ceil(perItem),
                 packagingCents: packaging.packagingCents,
-                contents: [{ name: unit.product.name, quantity: 1 }],
+                contents: [
+                    {
+                        internalName: unit.product.internalName,
+                        name: unit.product.name,
+                        quantity: 1,
+                    },
+                ],
             })
         }
     }
 
     return parcels
+}
+
+/**
+ * Puts each `inside` item into a parcel that is already going: no carton, no
+ * satchel space, no packaging cost - only its weight, and a line in the
+ * parcel's contents so the packer knows to put it in.
+ *
+ * It goes in beside a product that offers it (a Toolbox in a Ro/Box kit), one
+ * per unit of that product, which is the same one-per-robot rule the cart
+ * enforces. Should an order somehow carry more than that, the extras ride in
+ * whichever parcel has the weight to spare rather than failing the quote.
+ *
+ * Mutates `parcels`, which `planShipment` has only just built.
+ */
+function packInside(units: PackingUnit[], parcels: Parcel[]): void {
+    const products = new Map(
+        units.map((unit) => [unit.product.internalName, unit.product]),
+    )
+
+    for (const unit of units) {
+        if (unit.product.packaging.type !== 'inside') continue
+
+        const { internalName, name } = unit.product
+        if (parcels.length === 0) {
+            throw new Error(
+                `Product ${name} packs inside another product, but this order has nothing else to ship it in`,
+            )
+        }
+
+        const perItem = unit.weightGrams / unit.quantity
+        if (perItem > PARCEL_LIMITS.maxWeightGrams) {
+            throw new Error(
+                `Product ${name} is heavier than Australia Post's ${PARCEL_LIMITS.maxWeightGrams}g parcel limit on its own`,
+            )
+        }
+
+        // How many more of this item each parcel's products can take.
+        const hosts = parcels.map((parcel) =>
+            parcel.contents.reduce(
+                (sum, entry) =>
+                    products
+                        .get(entry.internalName)
+                        ?.addons.includes(internalName)
+                        ? sum + entry.quantity
+                        : sum,
+                0,
+            ),
+        )
+        const hasRoom = (parcel: Parcel) =>
+            parcel.weightGrams + perItem <= PARCEL_LIMITS.maxWeightGrams
+
+        for (let index = 0; index < unit.quantity; index++) {
+            let target = parcels.findIndex(
+                (parcel, at) => hosts[at]! > 0 && hasRoom(parcel),
+            )
+            if (target === -1) target = parcels.findIndex(hasRoom)
+            if (target === -1) {
+                throw new Error(
+                    `Product ${name} packs inside another product, but every parcel in this order is at Australia Post's ${PARCEL_LIMITS.maxWeightGrams}g limit`,
+                )
+            }
+
+            hosts[target] = Math.max(0, hosts[target]! - 1)
+            const parcel = parcels[target]!
+            parcel.weightGrams = Math.ceil(parcel.weightGrams + perItem)
+
+            const entry = parcel.contents.find(
+                (line) => line.internalName === internalName,
+            )
+            if (entry) {
+                entry.quantity += 1
+            } else {
+                parcel.contents.push({ internalName, name, quantity: 1 })
+            }
+        }
+    }
 }
 
 /**
@@ -366,6 +454,7 @@ function assertShippable(parcel: Parcel): void {
  */
 export function planShipment(units: PackingUnit[]): Shipment {
     const parcels = [...packSatchels(units), ...packBoxes(units)]
+    packInside(units, parcels)
 
     for (const parcel of parcels) {
         assertShippable(parcel)

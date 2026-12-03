@@ -279,6 +279,84 @@ describe('planShipment - boxes', () => {
     })
 })
 
+describe('planShipment - packed inside another product', () => {
+    const TOOLBOX = baseProduct('toolbox', {
+        kind: 'addon',
+        weight: 400,
+        packaging: { type: 'inside' },
+    })
+    const ROBOX = baseProduct('robox', {
+        weight: 300,
+        addons: ['toolbox'],
+        packaging: {
+            type: 'bag',
+            capacity: { small: 1, medium: 3, large: 10 },
+        },
+    })
+    const BOXED_ROBOX = baseProduct('boxed-robox', {
+        weight: 500,
+        addons: ['toolbox'],
+        packaging: {
+            type: 'box',
+            dimensions: { length: 24, width: 16, height: 8 },
+            packagingCents: 377,
+        },
+    })
+
+    it('adds only weight: no extra parcel and no packaging cost', () => {
+        const alone = planShipment(units([ROBOX, 1]))
+        const withToolbox = planShipment(units([ROBOX, 1], [TOOLBOX, 1]))
+
+        expect(withToolbox.parcels).toHaveLength(1)
+        expect(withToolbox.packagingCents).toBe(alone.packagingCents)
+        expect(withToolbox.parcels[0]!.dimensions).toEqual(
+            alone.parcels[0]!.dimensions,
+        )
+        expect(withToolbox.weightGrams).toBe(700)
+    })
+
+    it('tells the packer to put it in', () => {
+        const shipment = planShipment(units([ROBOX, 1], [TOOLBOX, 1]))
+        expect(shipmentToMetadata(shipment).parcel1).toContain(
+            '1x robox + 1x toolbox',
+        )
+    })
+
+    it('goes in the carton of a boxed product too', () => {
+        const shipment = planShipment(units([BOXED_ROBOX, 2], [TOOLBOX, 2]))
+
+        expect(shipment.parcels).toHaveLength(2)
+        for (const parcel of shipment.parcels) {
+            expect(parcel.weightGrams).toBe(900)
+        }
+    })
+
+    it('follows its products across parcels, one each', () => {
+        const shipment = planShipment(units([ROBOX, 11], [TOOLBOX, 11]))
+
+        expect(shipment.description).toBe('2 large satchels')
+        const toolboxes = shipment.parcels.map(
+            (parcel) =>
+                parcel.contents.find((entry) => entry.name === 'toolbox')
+                    ?.quantity,
+        )
+        expect(toolboxes).toEqual([10, 1])
+        expect(shipment.weightGrams).toBe(11 * 700)
+    })
+
+    it('still ships if an order carries more than its products offer', () => {
+        const shipment = planShipment(units([KIT, 1], [TOOLBOX, 1]))
+        expect(shipment.parcels).toHaveLength(1)
+        expect(shipment.weightGrams).toBe(600)
+    })
+
+    it('refuses an order with nothing else to pack it in', () => {
+        expect(() => planShipment(units([TOOLBOX, 1]))).toThrow(
+            'nothing else to ship it in',
+        )
+    })
+})
+
 describe('planShipment - empty', () => {
     it('has nothing to ship and nothing to charge', () => {
         const shipment = planShipment([])

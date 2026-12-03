@@ -101,7 +101,9 @@ after any change to `kind` or `addons`.**
 
 1. **Test mode:** create the product with `kind=addon`, a price (and
    `currency_options` like the kits, if it should have manual prices),
-   `status`, `weight`, packaging keys and a Description.
+   `status`, `weight`, packaging keys and a Description. If it travels inside
+   the kit (like the Toolbox), use `packagingType=inside`; see
+   [packaging.md](packaging.md).
 2. Add `src/images/shop/products/<slug>/thumbnail.jpg`.
 3. Add its id to `addons` on every product that offers it, bundles included.
    Check each bundle's `combo` while you're there, as that's what decides how

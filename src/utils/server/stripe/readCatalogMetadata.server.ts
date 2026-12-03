@@ -72,6 +72,12 @@ export function withAddons(entries: CatalogEntry[]): Product[] {
             return { ...product, addons: [] }
         }
 
+        if (product.kind === 'product' && product.packaging.type === 'inside') {
+            warn(
+                `${product.name} has packagingType=inside but is sold on its own, so an order of just it has nothing to pack it in - inside is for add-ons`,
+            )
+        }
+
         const addons = addonIds.flatMap((id) => {
             const addon = byId.get(id)
             if (!addon) {

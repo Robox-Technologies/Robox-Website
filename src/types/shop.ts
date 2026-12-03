@@ -64,7 +64,7 @@ export type Packaging = {
     height: number
 }
 
-export type PackagingType = 'box' | 'bag'
+export type PackagingType = 'box' | 'bag' | 'inside'
 
 /**
  * How many of this product fit in each shop-standard satchel. `null` means it
@@ -81,7 +81,12 @@ export type BagCapacity = {
  * both vary per product. Bagged products carry only how many of them fit per
  * satchel size - the satchels themselves are shop-wide, so their dimensions and
  * cost live in `packaging.server.ts` rather than being restated per product.
+ *
+ * `inside` products have no packaging of their own: they travel inside the
+ * product they are sold with (the Toolbox inside a Ro/Box kit), adding weight
+ * to its parcel and nothing else.
  */
 export type ProductPackaging =
     | { type: 'box'; dimensions: Packaging; packagingCents: number }
     | { type: 'bag'; capacity: BagCapacity }
+    | { type: 'inside' }
