@@ -73,6 +73,9 @@ app.use((_, res) => {
 });
 
 
-app.listen(3000, function () {
-    console.log('Ro/Box website listening on port 3000!\n');
+// Bind to loopback by default: only the reverse proxy (Caddy) should reach the app.
+const HOST = process.env.HOST ?? '127.0.0.1';
+const PORT = Number(process.env.PORT ?? process.env.WEBSITE_PORT ?? 3000);
+app.listen(PORT, HOST, function () {
+    console.log(`Ro/Box website listening on http://${HOST}:${PORT}\n`);
 });
