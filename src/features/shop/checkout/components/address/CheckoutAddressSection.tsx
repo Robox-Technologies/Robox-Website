@@ -4,6 +4,7 @@ import { faSpinner } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { GOOGLE_MAPS_API_KEY } from 'astro:env/client'
 import { useStore } from '@nanostores/react'
+import { useState } from 'react'
 import type { Product } from '@/types/shop'
 import { formatPrice } from '@/utils/formatPrice'
 import { stripePromise } from '../../utils/stripe.client'
@@ -12,6 +13,7 @@ import {
     checkoutStep,
     shippingDetails,
     shippingServiceId,
+    type ShippingDetails,
 } from '../../state/checkoutStore'
 import { useShipping } from '../../hooks/useShipping'
 
@@ -33,6 +35,27 @@ const ADDRESS_AUTOCOMPLETE = GOOGLE_MAPS_API_KEY
     : ({ mode: 'automatic' } as const)
 
 /**
+ * What the Address Element starts with: the address already entered, when
+ * returning from the payment step, otherwise just the country.
+ *
+ * Australia because Stripe guesses the country from the browser, which offered
+ * "United Kingdom" to an Australian shop. Most orders are domestic, and the
+ * customer can still change it - Australia Post quotes internationally.
+ */
+function toDefaultValues(saved: ShippingDetails | null) {
+    if (!saved) return { address: { country: 'AU' } }
+    const { address } = saved
+    return {
+        name: saved.name,
+        address: {
+            ...address,
+            line2: address.line2 ?? undefined,
+            state: address.state ?? undefined,
+        },
+    }
+}
+
+/**
  * Step one: the delivery address, and the postage it implies.
  *
  * The address is collected here rather than beside the payment fields because
@@ -46,6 +69,12 @@ export default function CheckoutAddressSection({
     products: Product[]
 }) {
     const { quote, shippingInfo, loading, error } = useShipping(products)
+    // Read once: the Address Element only takes its defaults when it mounts.
+    // Coming back from the payment step ("change") remounts it, and without
+    // these the address the customer already entered would be wiped.
+    const [defaultValues] = useState(() =>
+        toDefaultValues(shippingDetails.get()),
+    )
     const selectedService = useStore(shippingServiceId)
     const selectedShippingCents =
         quote?.options.find((option) => option.id === selectedService)
@@ -95,11 +124,7 @@ export default function CheckoutAddressSection({
                 <AddressElement
                     options={{
                         mode: 'shipping',
-                        // Stripe guesses the country from the browser, which
-                        // offered "United Kingdom" to an Australian shop. Most
-                        // orders are domestic, and the customer can still
-                        // change it - Australia Post quotes internationally.
-                        defaultValues: { address: { country: 'AU' } },
+                        defaultValues,
                         autocomplete: ADDRESS_AUTOCOMPLETE,
                     }}
                     onChange={handleChange}
