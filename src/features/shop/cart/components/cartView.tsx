@@ -7,7 +7,7 @@ import { useCartEntries } from '../../hooks/useCartEntries'
 import { useCartTotals } from '../../hooks/useCartTotals'
 import type { Product } from '@/types/shop'
 import CartSummaryFooter from './CartSummaryFooter'
-import { orderShipDate } from '../utils/shipDate'
+import { orderPreorder } from '../utils/shipDate'
 
 export default function CartView({
     products,
@@ -79,13 +79,8 @@ export default function CartView({
                 <SummaryCard title="Order Summary" className="w-full">
                     <SummaryLineList lines={summaryLines} />
                     <CartSummaryFooter
-                        shipDate={orderShipDate(
+                        preorder={orderPreorder(
                             entries.map(({ product }) => product),
-                        )}
-                        // Anything not on pre-order, add-ons included, is
-                        // being held back for the pre-orders.
-                        waits={entries.some(
-                            ({ product }) => product.status !== 'preorder',
                         )}
                     />
                 </SummaryCard>

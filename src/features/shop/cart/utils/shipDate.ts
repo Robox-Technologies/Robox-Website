@@ -19,3 +19,25 @@ export function orderShipDate(
     }
     return latest
 }
+
+export type OrderPreorder = {
+    /** When the whole order ships, `YYYY-MM`. */
+    shipDate: string
+    /** Whether anything in stock (add-ons included) is held back to ship with it. */
+    waits: boolean
+}
+
+/**
+ * What the customer needs telling about an order with pre-orders in it, or
+ * `null` when it ships as usual.
+ */
+export function orderPreorder(
+    products: Pick<Product, 'status' | 'shipDate'>[],
+): OrderPreorder | null {
+    const shipDate = orderShipDate(products)
+    if (!shipDate) return null
+    return {
+        shipDate,
+        waits: products.some(({ status }) => status !== 'preorder'),
+    }
+}

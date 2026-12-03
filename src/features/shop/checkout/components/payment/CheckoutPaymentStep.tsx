@@ -16,7 +16,7 @@ import { StripePaymentForm } from './StripePaymentForm'
  * the session rather than from local arithmetic.
  */
 export default function CheckoutPaymentStep() {
-    const { clientSecret, error } = useCheckoutSession()
+    const { clientSecret, preorder, error } = useCheckoutSession()
 
     if (error && !clientSecret) {
         return (
@@ -63,7 +63,7 @@ export default function CheckoutPaymentStep() {
         >
             <CheckoutRow>
                 <StripePaymentForm error={error} />
-                <CheckoutSessionSummary />
+                <CheckoutSessionSummary preorder={preorder} />
             </CheckoutRow>
         </CheckoutElementsProvider>
     )

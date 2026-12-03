@@ -4,6 +4,8 @@ import { useCartTotals } from '@/features/shop/hooks/useCartTotals'
 import type { Product } from '@/types/shop'
 import CheckoutSummaryBody from './CheckoutSummaryBody'
 import { SUMMARY_CARD_CLASS } from './summaryCardClass'
+import PreorderNotice from '@/features/shop/cart/components/PreorderNotice'
+import { orderPreorder } from '@/features/shop/cart/utils/shipDate'
 import { useStore } from '@nanostores/react'
 import { shippingServiceId } from '../../state/checkoutStore'
 import { useShipping } from '../../hooks/useShipping'
@@ -46,6 +48,10 @@ export default function CheckoutSummaryCard({
                     shippingLabel={shippingInfo ? selectedOption?.label : null}
                 />
             ) : null}
+            <PreorderNotice
+                preorder={orderPreorder(entries.map(({ product }) => product))}
+                className="mt-4"
+            />
         </SummaryCard>
     )
 }

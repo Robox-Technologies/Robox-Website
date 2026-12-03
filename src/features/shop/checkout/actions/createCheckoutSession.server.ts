@@ -15,6 +15,7 @@ import {
     resolveCartEntries,
 } from '../utils/checkoutPricing.server'
 import { shipmentToMetadata } from '../utils/packaging.server'
+import { orderPreorder } from '@/features/shop/cart/utils/shipDate'
 import { asBadRequest } from './asBadRequest.server'
 
 const shippingDetailsSchema = z.object({
@@ -74,6 +75,16 @@ export const createCheckoutSession = defineAction({
 
         const address = shippingDetails.address
         const entries = await asBadRequest(() => resolveCartEntries(products))
+        // From the resolved entries, so it's the catalog's date at the moment
+        // of purchase - not whatever the cart was showing.
+        const preorder = orderPreorder(entries.map((entry) => entry.product))
+        // Recorded on the order: the product will later move to `available`
+        // or have its date pushed, and the receipt and the dashboard should
+        // still say what this customer was told. It also tells whoever packs
+        // the order to hold it.
+        const preorderMetadata: Record<string, string> = preorder
+            ? { shipsBy: preorder.shipDate }
+            : {}
 
         // No voucher: discounts are Stripe's job now, applied against the
         // session from the client. Passing one here would price the order twice.
@@ -154,6 +165,7 @@ export const createCheckoutSession = defineAction({
                 // The same cart in words, because an id tells you nothing when
                 // you are looking at a payment in the dashboard.
                 productSummary,
+                ...preorderMetadata,
             },
             payment_intent_data: {
                 // The address the customer gave on the first step, so the
@@ -170,6 +182,7 @@ export const createCheckoutSession = defineAction({
                     subtotalCents: totals.subtotalCents.toString(),
                     shippingCents: chosen.amountCents.toString(),
                     shippingService: chosen.label,
+                    ...preorderMetadata,
                     // What is physically being sent, so an Australia Post
                     // consignment can be raised straight off the payment
                     // rather than re-deriving the parcel from the cart.
@@ -187,6 +200,9 @@ export const createCheckoutSession = defineAction({
         return {
             id: session.id,
             clientSecret: session.client_secret,
+            // So the payment step can repeat the notice from what was actually
+            // put on the order.
+            preorder,
         }
     },
 })

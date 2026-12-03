@@ -8,7 +8,8 @@ vi.mock('@/utils/server/stripe/getAllProducts.server', () => ({
     getAllProducts: async () => catalog,
 }))
 
-const { resolveCartEntries } = await import('../checkoutPricing.server')
+const { describeCartForHumans, resolveCartEntries } =
+    await import('../checkoutPricing.server')
 
 function product(
     internalName: string,
@@ -48,6 +49,10 @@ catalog.push(
         combo: { prod_robox: 10 },
     }),
     product('spares', 'Spares'),
+    product('robox-v2', 'Ro/Box V2', {
+        status: 'preorder',
+        shipDate: '2027-03',
+    }),
 )
 
 function cart(lines: Record<string, number>) {
@@ -87,6 +92,14 @@ describe('resolveCartEntries add-on rules', () => {
     it('leaves carts without add-ons alone', async () => {
         const entries = await resolveCartEntries(cart({ robox: 50, spares: 3 }))
         expect(entries).toHaveLength(2)
+    })
+})
+
+describe('describeCartForHumans', () => {
+    it('marks pre-order lines with the month they ship', async () => {
+        expect(
+            await describeCartForHumans(cart({ robox: 2, 'robox-v2': 1 })),
+        ).toBe('Ro/Box x 2, Ro/Box V2 x 1 (pre-order, ships 2027-03)')
     })
 })
 

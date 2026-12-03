@@ -8,6 +8,8 @@ import { shippingQuote } from '../../state/shippingStore'
 import CheckoutSummaryRow from './CheckoutSummaryRow'
 import CheckoutVoucher from './CheckoutVoucher'
 import { SUMMARY_CARD_CLASS } from './summaryCardClass'
+import PreorderNotice from '@/features/shop/cart/components/PreorderNotice'
+import type { OrderPreorder } from '@/features/shop/cart/utils/shipDate'
 
 /**
  * The order summary once a Checkout Session exists.
@@ -25,7 +27,12 @@ import { SUMMARY_CARD_CLASS } from './summaryCardClass'
  * currency. (The session also exposes `minorUnitsAmountDivisor` if the two ever
  * need cross-checking.)
  */
-export default function CheckoutSessionSummary() {
+export default function CheckoutSessionSummary({
+    preorder,
+}: {
+    /** What the server put on the order, not re-derived from the cart. */
+    preorder: OrderPreorder | null
+}) {
     const checkoutState = useCheckoutElements()
     const selectedService = useStore(shippingServiceId)
     const quote = useStore(shippingQuote)
@@ -125,6 +132,7 @@ export default function CheckoutSessionSummary() {
                         value={money(total.total)}
                         emphasized
                     />
+                    <PreorderNotice preorder={preorder} className="mt-4" />
                 </div>
             </div>
         </SummaryCard>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { orderShipDate } from '../shipDate'
+import { orderPreorder, orderShipDate } from '../shipDate'
 
 const AVAILABLE = { status: 'available' as const, shipDate: null }
 
@@ -36,5 +36,27 @@ describe('orderShipDate', () => {
         expect(
             orderShipDate([{ status: 'available', shipDate: '2027-03' }]),
         ).toBeNull()
+    })
+})
+
+describe('orderPreorder', () => {
+    const PREORDER = { status: 'preorder' as const, shipDate: '2027-03' }
+
+    it('is null when nothing is on pre-order', () => {
+        expect(orderPreorder([AVAILABLE])).toBeNull()
+    })
+
+    it("doesn't wait when everything is on pre-order", () => {
+        expect(orderPreorder([PREORDER])).toEqual({
+            shipDate: '2027-03',
+            waits: false,
+        })
+    })
+
+    it('waits when something in stock is held back for it', () => {
+        expect(orderPreorder([PREORDER, AVAILABLE])).toEqual({
+            shipDate: '2027-03',
+            waits: true,
+        })
     })
 })

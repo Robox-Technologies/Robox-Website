@@ -291,7 +291,7 @@ const METADATA_VALUE_LIMIT = 500
 
 /**
  * The same cart written for a person rather than for code - "Ro/Box x 2,
- * Ro/Box 10-Pack x 1".
+ * Ro/Box 10-Pack x 1", with pre-orders marked "(pre-order, ships 2027-03)".
  *
  * `products` holds ids because that is what the receipt builder resolves
  * against the catalog, but an id tells you nothing when you are looking at a
@@ -304,7 +304,12 @@ export async function describeCartForHumans(cart: CartLike): Promise<string> {
 
     const parts = entries.map((entry) => {
         const name = byId.get(entry.itemId)?.name ?? entry.itemId
-        return `${name} x ${entry.quantity}`
+        // Flagged so a pre-order line can't be mistaken for one to post today.
+        const preorder =
+            entry.product.status === 'preorder' && entry.product.shipDate
+                ? ` (pre-order, ships ${entry.product.shipDate})`
+                : ''
+        return `${name} x ${entry.quantity}${preorder}`
     })
 
     const summary = parts.join(', ')
