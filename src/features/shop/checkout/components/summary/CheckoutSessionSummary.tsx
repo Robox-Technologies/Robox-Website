@@ -5,6 +5,7 @@ import { formatMoney } from '@/utils/formatPrice'
 import { SHIPPING_LINE_ITEM_NAME } from '../../utils/shippingLineItem'
 import { shippingServiceId } from '../../state/checkoutStore'
 import { shippingQuote } from '../../state/shippingStore'
+import CheckoutSummaryItems from './CheckoutSummaryItems'
 import CheckoutSummaryRow from './CheckoutSummaryRow'
 import CheckoutVoucher from './CheckoutVoucher'
 import { SUMMARY_CARD_CLASS } from './summaryCardClass'
@@ -81,6 +82,15 @@ export default function CheckoutSessionSummary({
     return (
         <SummaryCard title="Order Summary" className={SUMMARY_CARD_CLASS}>
             <div className="flex flex-1 flex-col gap-4">
+                {/* Off the session, not the cart: this is what is charged. */}
+                <CheckoutSummaryItems
+                    items={productLines.map((line) => ({
+                        id: line.id,
+                        name: line.name,
+                        quantity: line.quantity,
+                        amount: money(line.subtotal),
+                    }))}
+                />
                 {/* The session's own subtotal now includes postage, since
                     postage is a line item - so the products are totalled
                     separately to keep the two rows meaning what they say. */}
