@@ -87,6 +87,18 @@ isn't offered, and the server logs a `[catalog]` warning naming what to fix:
 
 ---
 
+## `banner` and `bannerColor`
+
+An optional promo line shown above the product's name on its page, like the
+10-Pack's "Save 5%" or a pre-order notice.
+
+| Key           | Example                                        | Notes                                                                                                                                       |
+| ------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `banner`      | `**Pre-order:** this kit ships in March 2027.` | Markdown: bold, italic and links only. Raw HTML is dropped.                                                                                 |
+| `bannerColor` | `blue`                                         | `green` (the default) or `blue`. Blue banners use white text. Any other value logs `[catalog] … has bannerColor …` and falls back to green. |
+
+---
+
 ## After editing: redeploy
 
 The shop pages (`/shop`, product pages, cart) are **built at deploy time**,
