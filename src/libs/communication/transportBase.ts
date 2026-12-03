@@ -207,10 +207,19 @@ export abstract class BaseTransport implements Communication {
     /** Send pre-encoded frames, in order. */
     writeFrames(frames: Uint8Array[]): Promise<void> {
         return this.enqueueSend(async () => {
+            if (this.destroyed) return
+
+            // One buffer for the batch, so Bluetooth fills every 20-byte chunk
+            // rather than ending each frame on a short one.
+            const batch = new Uint8Array(
+                frames.reduce((total, frame) => total + frame.length, 0),
+            )
+            let offset = 0
             for (const frame of frames) {
-                if (this.destroyed) return
-                await this.sendRaw(frame)
+                batch.set(frame, offset)
+                offset += frame.length
             }
+            await this.sendRaw(batch)
         })
     }
 

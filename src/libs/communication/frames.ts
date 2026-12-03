@@ -50,8 +50,12 @@ export const UART_BYTES_PER_SECOND = 960
 export const MIN_CHUNK_DELAY_MS =
     Math.floor((BLE_CHUNK_SIZE * 1000) / UART_BYTES_PER_SECOND) + 1
 
-/** Starting delay for a fresh connection, kept well clear of the floor. */
-export const START_CHUNK_DELAY_MS = 40
+/**
+ * Starting delay for a fresh connection, a little above the floor. Probing
+ * down from further away took longer than most uploads last; a slow link
+ * backs off from here instead.
+ */
+export const START_CHUNK_DELAY_MS = 25
 
 /** Past this the link is broken, not slow. */
 export const MAX_CHUNK_DELAY_MS = 80

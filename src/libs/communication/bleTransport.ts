@@ -23,14 +23,19 @@ export abstract class BleTransport extends BaseTransport {
             if (this.destroyed) return
             // Copied rather than a subarray view: the Web Bluetooth typings
             // require an ArrayBuffer-backed view, not ArrayBufferLike.
-            await this.writeChunk(
-                new Uint8Array(
-                    payload.subarray(offset, offset + BLE_CHUNK_SIZE),
-                ),
+            const chunk = new Uint8Array(
+                payload.subarray(offset, offset + BLE_CHUNK_SIZE),
             )
+            const startedAt = Date.now()
+            await this.writeChunk(chunk)
             // Read fresh each time, so a mid-upload backoff takes effect on
-            // the very next chunk rather than the next upload.
-            await delay(this.pacer.takeDelayMs())
+            // the very next chunk rather than the next upload. Scaled by the
+            // chunk's size, since a short one drains to the board sooner, and
+            // timed from the write's start, so its own latency isn't paid twice.
+            const paceMs =
+                (this.pacer.takeDelayMs() * chunk.length) / BLE_CHUNK_SIZE
+            const remainingMs = paceMs - (Date.now() - startedAt)
+            if (remainingMs > 0) await delay(remainingMs)
         }
     }
 
