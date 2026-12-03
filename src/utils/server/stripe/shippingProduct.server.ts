@@ -5,44 +5,41 @@ import {
 } from '@/features/shop/checkout/utils/shippingLineItem'
 
 /**
- * The Stripe Product postage is billed through, found by its marker metadata and created
- * on first use. Inline `product_data` would mint a new Product on every checkout.
+ * The Stripe Product postage is billed through, found by its marker metadata. Inline
+ * `product_data` would mint a new Product on every checkout.
+ *
+ * Read-only on purpose: the server's restricted key has Products: Read, not Write, so a
+ * leaked key can't edit the catalogue. The product is created (or renamed back) once with
+ * `node scripts/stripe-setup-shipping-product.mjs`, run from a laptop with a full key.
  */
 let cachedProductId: string | null = null
 
 export async function resolveShippingProductId(): Promise<string> {
     if (cachedProductId) return cachedProductId
 
-    // `products.search` is eventually consistent; a miss only means creating a second one.
+    // `products.search` is eventually consistent, but the product is made once at setup.
     const existing = await stripeAPI.products.search({
         query: `metadata['${SHIPPING_PRODUCT_MARKER.key}']:'${SHIPPING_PRODUCT_MARKER.value}'`,
         limit: 1,
     })
 
     const found = existing.data[0]
-    if (found) {
-        cachedProductId = found.id
-        // The browser summary matches postage on the name, so put it back rather than
-        // trusting the dashboard. Only written when it actually drifted.
-        if (found.name !== SHIPPING_LINE_ITEM_NAME) {
-            console.warn(
-                `[shipping-product] ${found.id} is named "${found.name}"; renaming it back to "${SHIPPING_LINE_ITEM_NAME}", which the checkout summary matches on`,
-            )
-            await stripeAPI.products.update(found.id, {
-                name: SHIPPING_LINE_ITEM_NAME,
-            })
-        }
-        return found.id
+    if (!found) {
+        throw new Error(
+            `[shipping-product] no Stripe product with metadata ${SHIPPING_PRODUCT_MARKER.key}=${SHIPPING_PRODUCT_MARKER.value}. ` +
+                'Run `node scripts/stripe-setup-shipping-product.mjs` once with a full-access key.',
+        )
     }
 
-    const created = await stripeAPI.products.create({
-        name: SHIPPING_LINE_ITEM_NAME,
-        description: 'Postage and packaging',
-        metadata: {
-            [SHIPPING_PRODUCT_MARKER.key]: SHIPPING_PRODUCT_MARKER.value,
-        },
-    })
+    if (found.name !== SHIPPING_LINE_ITEM_NAME) {
+        // The browser summary matches postage on the name. The server can't fix it (no
+        // write access), so say loudly how to.
+        console.error(
+            `[shipping-product] ${found.id} is named "${found.name}", but the checkout summary matches on "${SHIPPING_LINE_ITEM_NAME}". ` +
+                'Rename it in the dashboard or re-run scripts/stripe-setup-shipping-product.mjs.',
+        )
+    }
 
-    cachedProductId = created.id
-    return created.id
+    cachedProductId = found.id
+    return found.id
 }

@@ -1,6 +1,5 @@
 import type { Stripe } from 'stripe'
 
-import { stripeAPI } from '@/utils/server/stripe/index.server'
 import { readPaymentMethod } from '@/utils/server/stripe/readPayment.server'
 import { titleCase } from '@/utils/titleCase'
 import iso3311a2 from 'iso-3166-1-alpha-2'
@@ -35,58 +34,50 @@ function formatAddress(address: Stripe.Address | null | undefined): string {
     return lines.join('\n')
 }
 
-async function resolvePaymentMethod(
-    intent: Stripe.PaymentIntent | null,
-): Promise<Stripe.PaymentMethod | undefined> {
-    const source =
-        intent?.payment_method ?? intent?.last_payment_error?.payment_method
-
-    if (typeof source === 'string') {
-        return stripeAPI.paymentMethods.retrieve(source)
-    }
-    return source ?? undefined
+/**
+ * The charge's payment-method details share the per-type field names `readPaymentMethod`
+ * reads (`card.brand`, `card.last4`, `au_becs_debit.last4`, ...), so they go through it as is.
+ * Fields a PaymentMethod has but a charge doesn't (e.g. `link.email`) just come back empty.
+ */
+function readChargePaymentMethod(
+    details: Stripe.Charge.PaymentMethodDetails,
+): ReturnType<typeof readPaymentMethod> {
+    return readPaymentMethod(details as unknown as Stripe.PaymentMethod)
 }
 
 /**
- * Customer name, delivery address and payment-method details for the order emails. The
- * address comes from the PaymentIntent's `shipping`, which is the authoritative copy —
- * the session never collects one.
+ * Customer name, delivery address and payment-method details for the order emails, taken
+ * from the webhook's charge rather than fetched: the server's restricted Stripe key has no
+ * PaymentIntents, PaymentMethods or Customers access. The address is the charge's
+ * `shipping`, copied from the PaymentIntent's, which is the authoritative copy (the session
+ * never collects one).
  */
-export async function resolveBilling(
+export function resolveBilling(
     session: Stripe.Checkout.Session,
-): Promise<ResolvedBilling> {
-    let intent: Stripe.PaymentIntent | null = null
-    if (typeof session.payment_intent === 'string') {
-        intent = await stripeAPI.paymentIntents.retrieve(
-            session.payment_intent,
-            { expand: ['payment_method'] },
-        )
-    } else {
-        intent = session.payment_intent ?? null
-    }
-
-    const paymentMethod = await resolvePaymentMethod(intent)
-    const billingDetails = paymentMethod?.billing_details
-
+    charge: Stripe.Charge,
+): ResolvedBilling {
+    const billingDetails = charge.billing_details
     const collectedShipping = session.collected_information?.shipping_details
 
     const name =
-        intent?.shipping?.name ||
+        charge.shipping?.name ||
         collectedShipping?.name ||
         session.customer_details?.name ||
         billingDetails?.name ||
         null
 
     const address = formatAddress(
-        intent?.shipping?.address ??
+        charge.shipping?.address ??
             collectedShipping?.address ??
             billingDetails?.address,
     )
 
     const billingLines: string[] = []
 
-    if (paymentMethod) {
-        const paymentType = readPaymentMethod(paymentMethod)
+    if (charge.payment_method_details) {
+        const paymentType = readChargePaymentMethod(
+            charge.payment_method_details,
+        )
 
         if (paymentType.name) billingLines.push(titleCase(paymentType.name))
         if (paymentType.userID) billingLines.push(paymentType.userID)

@@ -124,9 +124,10 @@ async function send(email: OutgoingEmail): Promise<string | undefined> {
 
 export async function sendOrderEmail(
     session: Stripe.Checkout.Session,
+    charge: Stripe.Charge,
     success: boolean,
 ) {
-    const orderData = await buildEmailOrderData(session)
+    const orderData = await buildEmailOrderData(session, charge)
     if (!orderData.to) {
         throw new Error('Receipt Email is not defined')
     }
