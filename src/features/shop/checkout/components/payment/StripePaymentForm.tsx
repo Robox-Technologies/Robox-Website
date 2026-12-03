@@ -66,6 +66,7 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
         const result = await checkout.confirm({
             expressCheckoutConfirmEvent: event,
         })
+        // Kept for every wallet error: nothing else on the page shows one.
         if (result.type === 'error') {
             setMessage(result.error.message)
         }
@@ -83,7 +84,11 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
         // nothing to pass here.
         const result = await checkout.confirm()
 
-        if (result.type === 'error') {
+        // A decline (`paymentFailed`) is already shown by the Payment Element,
+        // under the card it's about - repeating it here showed it twice. Only
+        // what the element can't show (a network error, an expired session)
+        // needs saying here.
+        if (result.type === 'error' && result.error.code !== 'paymentFailed') {
             setMessage(result.error.message)
         }
 
@@ -113,8 +118,17 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
             >
                 {shipping && (
                     <p className="mb-0 text-base text-gray-700">
-                        Delivering to {shipping.name}, {shipping.address.line1},{' '}
-                        {shipping.address.city} {shipping.address.postal_code}
+                        {/* Line 2 first, as Australian addresses are written:
+                            "Unit 2, 1 Test Street". */}
+                        Delivering to{' '}
+                        {[
+                            shipping.name,
+                            shipping.address.line2,
+                            shipping.address.line1,
+                            `${shipping.address.city ?? ''} ${shipping.address.postal_code ?? ''}`.trim(),
+                        ]
+                            .filter(Boolean)
+                            .join(', ')}
                         {' — '}
                         <button
                             type="button"
@@ -129,31 +143,6 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
                 )}
                 {/* Above the wallets: the selected currency changes which are offered. */}
                 <CurrencySelectorElement />
-
-                <div className="flex items-start gap-2">
-                    <input
-                        type="checkbox"
-                        id="termsConsent"
-                        required
-                        checked={termsAccepted}
-                        onChange={(event) =>
-                            setTermsAccepted(event.currentTarget.checked)
-                        }
-                        className="mt-1.5 h-4 w-4 shrink-0"
-                    />
-                    <label htmlFor="termsConsent" className="text-base">
-                        I agree to the{' '}
-                        <a
-                            href="/tos"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline"
-                        >
-                            Consumer Terms of Sale
-                        </a>{' '}
-                        for this purchase.
-                    </label>
-                </div>
 
                 {/* Mounted only once the terms are accepted — the Express Checkout Element
                     has no pre-sheet `onClick` hook, and Stripe's elements don't initialise
@@ -181,18 +170,49 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
                     </>
                 ) : (
                     <p className="mb-0 text-sm text-gray-600">
-                        Agree to the terms above to pay with Apple Pay, Google
+                        Agree to the terms below to pay with Apple Pay, Google
                         Pay or Link.
                     </p>
                 )}
 
                 <ContactDetailsElement />
-                <PaymentElement />
+                {/* Editing the payment details is the customer acting on the
+                    error, so it shouldn't linger beside a corrected card. */}
+                <PaymentElement onChange={() => setMessage(null)} />
                 {message ? (
                     <p className="mb-0 text-sm text-red-600" role="alert">
                         {message}
                     </p>
                 ) : null}
+                {/* Last thing before paying, so it's read as the agreement it
+                    is. Required for every way to pay: the card button stays
+                    disabled and the submit handler refuses without it, and the
+                    wallets above aren't mounted until it's ticked. */}
+                <div className="mt-4 flex items-start gap-2">
+                    <input
+                        type="checkbox"
+                        id="termsConsent"
+                        required
+                        checked={termsAccepted}
+                        onChange={(event) =>
+                            setTermsAccepted(event.currentTarget.checked)
+                        }
+                        className="mt-1.5 h-4 w-4 shrink-0"
+                    />
+                    <label htmlFor="termsConsent" className="text-base">
+                        I agree to the{' '}
+                        <a
+                            href="/tos"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline"
+                        >
+                            Consumer Terms of Sale
+                        </a>{' '}
+                        for this purchase.
+                    </label>
+                </div>
+
                 {/* `.ctaButton.pill` + `#submit`: full-width 50px pill, pushed to
                     the bottom of the form and greyed out until it's usable. */}
                 <button

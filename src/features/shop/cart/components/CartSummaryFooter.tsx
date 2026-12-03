@@ -1,6 +1,12 @@
 import { SummaryPrimaryAction } from '@/components/shop/summary/SummaryCard'
+import PreorderNotice from './PreorderNotice'
+import type { OrderPreorder } from '../utils/shipDate'
 
-export default function CartSummaryFooter() {
+export default function CartSummaryFooter({
+    preorder,
+}: {
+    preorder: OrderPreorder | null
+}) {
     return (
         <div className="mt-auto pt-6">
             <div className="flex flex-col gap-4">
@@ -21,6 +27,7 @@ export default function CartSummaryFooter() {
                     </a>{' '}
                     for invoicing.
                 </p>
+                <PreorderNotice preorder={preorder} />
                 <SummaryPrimaryAction href="/shop/checkout">
                     Proceed to Checkout
                 </SummaryPrimaryAction>

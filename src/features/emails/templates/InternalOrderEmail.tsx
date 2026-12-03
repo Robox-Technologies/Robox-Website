@@ -23,6 +23,8 @@ export interface InternalOrderEmailProps {
     address: string
     /** How to pack it, or null when the order recorded no plan. */
     packing: PackingSummary | null
+    /** A pre-order's ship month, e.g. "March 2027"; absent for an order to post now. */
+    holdUntil?: string
     /** True when the payment was taken with Stripe's sandbox keys. */
     testMode: boolean
 }
@@ -40,6 +42,7 @@ export const InternalOrderEmail = ({
     total,
     address,
     packing,
+    holdUntil,
     testMode,
 }: InternalOrderEmailProps) => {
     return (
@@ -58,6 +61,15 @@ export const InternalOrderEmail = ({
                 <Section style={testBannerStyle}>
                     <Text style={testBannerTextStyle}>
                         [TEST] Sandbox payment - do not pack or post this order.
+                    </Text>
+                </Section>
+            )}
+
+            {/* Before anything about packing: a pre-order paid now ships later. */}
+            {holdUntil && (
+                <Section style={testBannerStyle}>
+                    <Text style={testBannerTextStyle}>
+                        Pre-order - hold this order until {holdUntil}.
                     </Text>
                 </Section>
             )}

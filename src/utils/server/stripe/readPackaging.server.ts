@@ -84,9 +84,15 @@ export function readPackaging(
         }
     }
 
+    // Packed inside the product it is sold with, so there is nothing else
+    // to read: no carton, no satchel capacity, no packaging cost.
+    if (declared === 'inside') {
+        return { type: 'inside' }
+    }
+
     if (declared !== undefined && declared !== 'bag') {
         throw new Error(
-            `Invalid packagingType for product ${productName}: expected "box" or "bag", got ${declared}`,
+            `Invalid packagingType for product ${productName}: expected "box", "bag" or "inside", got ${declared}`,
         )
     }
 

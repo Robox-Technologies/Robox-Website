@@ -16,7 +16,8 @@
         "email:preview": "email preview src/features/emails/templates",
         "fix": "prettier --write . && eslint --fix .",
         "test": "vitest run",
-        "test:watch": "vitest"
+        "test:watch": "vitest",
+        "new:product": "node scripts/new-product.mjs"
     },
     "dependencies": {
         "@astrojs/check": "^0.9.10",

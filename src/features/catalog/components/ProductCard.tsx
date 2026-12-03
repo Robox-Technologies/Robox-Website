@@ -11,7 +11,7 @@ export default function ProductCard({
     product: Product
     image: ImageMetadata
 }) {
-    const status = formatStatus(product.status)
+    const status = formatStatus(product)
     return (
         <Card
             href={`/shop/product/${product.internalName}`}

@@ -24,6 +24,8 @@ export interface OrderEmailTextData {
     address: string
     /** Newline-separated payment-method details. */
     billing: string
+    /** When a pre-order ships, "in March 2027" or "soon"; receipt only. */
+    shipsWhen?: string
 }
 
 /** partials/signature.txt */
@@ -63,7 +65,7 @@ Total: ${data.total}`
 export function buildReceiptText(data: OrderEmailTextData): string {
     return `Dear ${data.name},
 
-Thank you for your purchase! Please see your order details below.
+Thank you for your purchase!${data.shipsWhen ? ` Your order includes pre-orders, so it will ship ${data.shipsWhen}.` : ''} Please see your order details below.
 
 
 ${buildSummary(data)}
@@ -107,6 +109,8 @@ export interface InternalOrderTextData extends OrderEmailTextData {
     /** The customer's email address. */
     to: string
     packing: PackingSummary | null
+    /** A pre-order's ship month, e.g. "March 2027"; absent for an order to post now. */
+    holdUntil?: string
     testMode: boolean
 }
 
@@ -146,8 +150,11 @@ export function buildInternalOrderText(data: InternalOrderTextData): string {
     const banner = data.testMode
         ? '[TEST] Sandbox payment - do not pack or post this order.\n\n'
         : ''
+    const hold = data.holdUntil
+        ? `Pre-order - hold this order until ${data.holdUntil}.\n\n`
+        : ''
 
-    return `${banner}New order from ${data.name}
+    return `${banner}${hold}New order from ${data.name}
 
 Customer: ${data.name}
 Email: ${data.to}

@@ -13,6 +13,7 @@ import mdx from '@astrojs/mdx'
 import sitemap from '@astrojs/sitemap'
 import { unified } from '@astrojs/markdown-remark'
 import RoboxSectionize from './astro/integrations/markdown/roboxSectionize'
+import { reloadFeatureActions } from './astro/vite/reloadFeatureActions'
 import { syncPyodideAssets } from './astro/integrations/pyodide/syncPyodideAssets'
 import { syncRoboxlibAssets } from './astro/integrations/roboxlib/syncRoboxlibAssets'
 import { isNoindex, PRODUCTION_ORIGIN } from './src/data/seo'
@@ -95,7 +96,7 @@ export default defineConfig({
         ],
     },
     vite: {
-        plugins: [tailwindcss(), svgr()],
+        plugins: [tailwindcss(), svgr(), reloadFeatureActions()],
         // server: {
         //     host: true,
         //     allowedHosts: [

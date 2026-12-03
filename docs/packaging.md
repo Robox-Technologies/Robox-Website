@@ -27,13 +27,16 @@ malformed value fails loudly rather than being guessed at.
 Remember to set them in **both test and live mode** — metadata is not copied
 between them.
 
+For `kind` (product or add-on) and `addons` (which add-ons a product offers),
+see [catalog.md](catalog.md).
+
 ### Every product
 
-| Key             | Example     | Notes                                                                                                 |
-| --------------- | ----------- | ----------------------------------------------------------------------------------------------------- |
-| `weight`        | `200`       | Grams, whole number. The weight of the product **as shipped**, including its own packaging. Required. |
-| `status`        | `available` | `available`, `not-available` or `preorder`.                                                           |
-| `packagingType` | `bag`       | `bag` or `box`. See below. Defaults to `bag` with a warning if absent.                                |
+| Key             | Example     | Notes                                                                                                                                                |
+| --------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `weight`        | `200`       | Grams, whole number. The weight of the product **as shipped**, including its own packaging. Required.                                                |
+| `status`        | `available` | `available`, `not-available` or `preorder`. A `preorder` also needs `shipDate`; see [catalog.md](catalog.md#pre-orders-statuspreorder-and-shipdate). |
+| `packagingType` | `bag`       | `bag`, `box` or `inside`. See below. Defaults to `bag` with a warning if absent.                                                                     |
 
 ### Bagged products (`packagingType: bag`)
 
@@ -54,6 +57,21 @@ Cartons. Both the carton and its cost vary per product, so both live here.
 | ------------------- | --------- | -------------------------------------------------------------------------------------------- |
 | `boxDimensions`     | `24x16x8` | `LxWxH` in **centimetres**. One field so three numbers cannot disagree.                      |
 | `boxPackagingCents` | `377`     | What the packaging for one unit costs, in cents. E.g. $3.39 carton + $0.38 glassine = `377`. |
+
+### Packed inside another product (`packagingType: inside`)
+
+For an add-on that travels inside the kit it's sold with, like the Toolbox
+inside a Ro/Box. It needs no other packaging keys: no carton, no satchel
+capacity, no packaging cost. Its `weight` still counts.
+
+Each one goes into the parcel holding a product that lists it in `addons`, one
+per unit of that product. That's the same one-per-robot rule the cart enforces
+(see [catalog.md](catalog.md)). It's also listed in that parcel's contents, so
+the packer knows to put it in.
+
+Only use it on `kind=addon` products. A product sold on its own with `inside`
+has nothing to travel in, so the catalog warns about it and a quote for just
+that product fails.
 
 ### Bundles (any product that is really several others)
 
@@ -104,7 +122,14 @@ whole one, which over-states slightly — the direction the error should fall.
 
 One carton per unit, at its own dimensions and its own cost. No sharing.
 
-### 5. Every satchel and carton is its own parcel
+### 5. `inside` units ride along
+
+Each `inside` unit is added to a parcel that's already going, beside a product
+that offers it, so it adds only weight. If an order somehow has more of them than
+its products offer, the extras go in whichever parcel has weight to spare
+instead of failing the quote.
+
+### 6. Every satchel and carton is its own parcel
 
 There is no attempt to merge them. Each satchel and each carton is quoted
 separately and the quotes are added up, because that is what actually happens at
@@ -114,7 +139,7 @@ inside a flat satchel.
 Identical parcels are quoted once and multiplied, so an order of ten identical
 boxes is one request to Australia Post rather than ten.
 
-### 6. Australia Post's limits
+### 7. Australia Post's limits
 
 Enforced per parcel, from
 [Australia Post's size and weight guidelines](https://auspost.com.au/business/shipping/shipping-guidelines/size-weight-guidelines):
@@ -137,7 +162,7 @@ rather than an order problem:
 - a single item heavier than 22 kg,
 - a bagged product with no satchel it fits (`bagCapacity*` all zero).
 
-### 7. Cost
+### 8. Cost
 
 ```text
 postage charged = roundUpTo10c( Σ AusPost quote per parcel + Σ satchel costs + Σ carton costs )
@@ -167,17 +192,18 @@ So an Australia Post consignment can be raised straight from a Stripe payment
 without re-deriving anything, the PaymentIntent metadata carries a line per
 parcel saying what to reach for, what goes in it, and what to declare:
 
-| Key                               | Example                                               |
-| --------------------------------- | ----------------------------------------------------- |
-| `parcelCount`                     | `2`                                                   |
-| `parcel1`                         | `large satchel \| 10x Ro/Box \| 48.5x36x5cm \| 3000g` |
-| `parcel2`                         | `large satchel \| 1x Ro/Box \| 48.5x36x5cm \| 300g`   |
-| `packaging`                       | `2 large satchels`                                    |
-| `weightGrams`                     | `3300`                                                |
-| `packagingCents`                  | `690`                                                 |
-| `productSummary`                  | `Ro/Box 10-Pack x 1, Ro/Box x 1`                      |
-| `products`                        | `{"prod_Rq4KbfaKyka8u5":1,"prod_QYzaVvEwI509MU":1}`   |
-| `subtotalCents` / `shippingCents` | `36500` / `3890`                                      |
+| Key                               | Example                                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `parcelCount`                     | `2`                                                                                                                     |
+| `parcel1`                         | `large satchel \| 10x Ro/Box \| 48.5x36x5cm \| 3000g`                                                                   |
+| `parcel2`                         | `large satchel \| 1x Ro/Box \| 48.5x36x5cm \| 300g`                                                                     |
+| `packaging`                       | `2 large satchels`                                                                                                      |
+| `weightGrams`                     | `3300`                                                                                                                  |
+| `packagingCents`                  | `690`                                                                                                                   |
+| `productSummary`                  | `Ro/Box 10-Pack x 1, Ro/Box x 1`                                                                                        |
+| `products`                        | `{"prod_Rq4KbfaKyka8u5":1,"prod_QYzaVvEwI509MU":1}`                                                                     |
+| `subtotalCents` / `shippingCents` | `36500` / `3890`                                                                                                        |
+| `shipsBy`                         | `2027-03` — only on an order with a pre-order: **hold it until this month**. See [catalog.md](catalog.md#on-the-order). |
 
 `parcelN` keys stop at 20 to stay inside Stripe's 50-key limit; `parcelCount` is
 always exact. These keys are absent, rather than zero, when no shipment was

@@ -2,6 +2,7 @@ import { defineAction } from 'astro:actions'
 import { z } from 'astro/zod'
 import { enforceRateLimit } from '@/utils/server/rateLimit.server'
 import { calculateCheckoutTotals } from '../utils/checkoutPricing.server'
+import { asBadRequest } from './asBadRequest.server'
 
 export const getShippingQuote = defineAction({
     input: z.object({
@@ -24,7 +25,9 @@ export const getShippingQuote = defineAction({
         // once per completed address, so this only bites on scripted abuse.
         enforceRateLimit(context, { name: 'getShippingQuote', max: 40 })
 
-        const totals = await calculateCheckoutTotals(products, shippingInfo)
+        const totals = await asBadRequest(() =>
+            calculateCheckoutTotals(products, shippingInfo),
+        )
 
         return {
             subtotal: totals.subtotalCents,

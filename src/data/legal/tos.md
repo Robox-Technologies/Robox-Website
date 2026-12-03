@@ -20,6 +20,14 @@ Unless otherwise specified, these Terms apply to the supply by Robox in Australi
 
 2.4 If we have taken payment from you for your order and we decline or cancel your order for any reason, or limit your order quantities for any reason, we will contact you to offer you a refund of your purchase monies.
 
+2.5 If your order includes a Product offered as a pre-order:
+
+(a) Robox will take payment for your whole order when you submit it, before the pre-order Product is available;
+
+(b) the shipping date shown for the pre-order Product is an estimate only, and your order may ship earlier than that date; and
+
+(c) you may cancel your order at any time until it has shipped, and we will refund your purchase monies.
+
 ## 3. **Price and Availability**
 
 3.1 Prices and promotions are subject to change.

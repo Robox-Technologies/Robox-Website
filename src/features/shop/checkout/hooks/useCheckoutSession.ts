@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 import { cartItems } from '@/state/cartStore'
 import { shippingDetails, shippingServiceId } from '../state/checkoutStore'
+import type { OrderPreorder } from '@/features/shop/cart/utils/shipDate'
 
 /** Identifies the order a session was created for; a change means the session is stale. */
 function buildSessionKey(
@@ -34,6 +35,7 @@ export function useCheckoutSession() {
     const details = useStore(shippingDetails)
     const serviceId = useStore(shippingServiceId)
     const [clientSecret, setClientSecret] = useState<string | null>(null)
+    const [preorder, setPreorder] = useState<OrderPreorder | null>(null)
     const [error, setError] = useState<string | null>(null)
     const requestedKeyRef = useRef<string | null>(null)
 
@@ -64,6 +66,7 @@ export function useCheckoutSession() {
             }
 
             setClientSecret(result.data.clientSecret)
+            setPreorder(result.data.preorder)
         })()
 
         return () => {
@@ -71,5 +74,5 @@ export function useCheckoutSession() {
         }
     }, [cart, details, serviceId])
 
-    return { clientSecret, error }
+    return { clientSecret, preorder, error }
 }

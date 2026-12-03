@@ -75,11 +75,54 @@ const socials = [
                 </a>
             </div>
 
+            <!--
+                The lookup failed, not the payment: the order may well be
+                paid, so this mustn't read as a failure or send them to pay
+                again.
+            -->
+            <div id="status-unknown" hidden>
+                <svg
+                    class="mx-auto mb-4 h-12 w-12 text-black"
+                    viewBox={alertIcon.viewBox}
+                    aria-hidden="true"
+                >
+                    <path d={alertIcon.d} fill="currentColor"></path>
+                </svg>
+                <h1>We couldn't check your order</h1>
+                <h2 class="status-body">
+                    Please don't pay again. If your payment went through, you'll
+                    get a confirmation email shortly. Not sure? Email us at{' '}
+                    <a href="mailto:hello@robox.com.au" class="underline">hello@robox.com.au</a>.
+                </h2>
+                <a href="" class="button-interactive cta-button">
+                    Check again
+                </a>
+            </div>
+
+            <div id="status-notfound" hidden>
+                <svg
+                    class="mx-auto mb-4 h-12 w-12 text-black"
+                    viewBox={alertIcon.viewBox}
+                    aria-hidden="true"
+                >
+                    <path d={alertIcon.d} fill="currentColor"></path>
+                </svg>
+                <h1>We couldn't find that order</h1>
+                <h2 class="status-body">
+                    This link doesn't match an order. If you've just paid, look
+                    out for your confirmation email, or email us at{' '}
+                    <a href="mailto:hello@robox.com.au" class="underline">hello@robox.com.au</a>.
+                </h2>
+                <a href="/shop" class="button-interactive cta-button">
+                    Back to shop
+                </a>
+            </div>
+
             <div id="status-success" hidden>
                 <h1>Thank you!</h1>
                 <h2 class="status-body">
-                    Thank you for your purchase! We'll get started on your order
-                    right away. <span id="status-email-sentence" hidden>You will receive a confirmation email shortly at <strong id="status-email"></strong>.</span>
+                    Thank you for your purchase! <span id="status-right-away">We'll get started on your order
+                    right away.</span> <span id="status-preorder-sentence" hidden>Your order includes pre-orders, so it will ship <strong id="status-ship-month"></strong>.</span> <span id="status-email-sentence" hidden>You will receive a confirmation email shortly at <strong id="status-email"></strong>.</span>
                 </h2>
 
                 <div>
@@ -162,14 +205,22 @@ const socials = [
 <script>
     import { actions } from 'astro:actions'
     import { clearCart } from '@/state/cartActions'
+    import { shipsWhen } from '@/features/catalog/utils/formatShipDate'
 
     const POLL_INTERVAL_MS = 1000
     /** Stop re-polling a still-processing order after a minute. */
     const MAX_POLLS = 60
+    /**
+     * Lookup errors in a row before giving up on checking. A single one is
+     * usually a blip (or the rate limit), and the poll carries on.
+     */
+    const MAX_LOOKUP_ERRORS = 5
 
     const panels = {
         loading: document.getElementById('status-loading'),
         failure: document.getElementById('status-failure'),
+        unknown: document.getElementById('status-unknown'),
+        notfound: document.getElementById('status-notfound'),
         success: document.getElementById('status-success'),
     }
 
@@ -179,12 +230,21 @@ const socials = [
         }
     }
 
-    function showSuccess(email: string | null) {
+    function showSuccess(email: string | null, shipsBy: string | null) {
         const sentence = document.getElementById('status-email-sentence')
         const target = document.getElementById('status-email')
         if (email && sentence && target) {
             target.textContent = email
             sentence.hidden = false
+        }
+        // A pre-order isn't started "right away", so say when it ships instead.
+        const rightAway = document.getElementById('status-right-away')
+        const preorder = document.getElementById('status-preorder-sentence')
+        const month = document.getElementById('status-ship-month')
+        if (shipsBy && rightAway && preorder && month) {
+            month.textContent = shipsWhen(shipsBy)
+            rightAway.hidden = true
+            preorder.hidden = false
         }
         show('success')
         // The order is paid — the cart has served its purpose.
@@ -205,23 +265,47 @@ const socials = [
     const sessionId = new URL(window.location.href).searchParams.get('session_id')
 
     if (!sessionId) {
-        showFailure('no checkout session id in the URL')
+        // Nothing to look up - not a failed payment.
+        show('notfound')
     } else {
         void (async () => {
             // Read on the server, and the email only comes back if the checkout cookie
             // owns this order.
+            let lookupErrors = 0
             for (let attempt = 0; attempt < MAX_POLLS; attempt++) {
                 const result = await actions.getCheckoutStatus({ sessionId })
 
-                if (result.error) {
-                    showFailure(result.error.message)
+                // A failed lookup says nothing about the payment, so it never
+                // shows "Payment failed" or clears the cart - the order could
+                // be paid.
+                // The id itself is no good (unknown to Stripe, or malformed):
+                // retrying won't change that.
+                if (
+                    result.error?.code === 'NOT_FOUND' ||
+                    result.error?.code === 'BAD_REQUEST'
+                ) {
+                    show('notfound')
                     return
                 }
 
-                const { outcome, email } = result.data
+                if (result.error) {
+                    lookupErrors++
+                    if (lookupErrors >= MAX_LOOKUP_ERRORS) {
+                        console.warn(
+                            `Order status lookup failed: ${result.error.message}`,
+                        )
+                        show('unknown')
+                        return
+                    }
+                    await sleep(POLL_INTERVAL_MS)
+                    continue
+                }
+                lookupErrors = 0
+
+                const { outcome, email, shipsBy } = result.data
 
                 if (outcome === 'succeeded') {
-                    showSuccess(email)
+                    showSuccess(email, shipsBy)
                     return
                 }
 

@@ -1,11 +1,13 @@
 import CartEmptyState from './cartEmptyState'
 import CartItemsSection from './CartItemsSection'
+import CartAddonsSection from './CartAddonsSection'
 import SummaryCard from '@/components/shop/summary/SummaryCard'
 import SummaryLineList from '@/components/shop/summary/SummaryLineList'
 import { useCartEntries } from '../../hooks/useCartEntries'
 import { useCartTotals } from '../../hooks/useCartTotals'
 import type { Product } from '@/types/shop'
 import CartSummaryFooter from './CartSummaryFooter'
+import { orderPreorder } from '../utils/shipDate'
 
 export default function CartView({
     products,
@@ -14,27 +16,30 @@ export default function CartView({
     products: Product[]
     imageSrcById: Record<string, string>
 }) {
-    const { entries, updateQuantity, removeItem } = useCartEntries(products)
+    const { entries, addons, updateQuantity, removeItem } =
+        useCartEntries(products)
     const subtotalCents = useCartTotals(products)
     const showSummaryContent = entries.length > 0
     // The original lists preorder items under their own heading so it's clear
-    // which part of the order ships later.
-    const availableEntries = entries.filter(
+    // which part of the order ships later. Add-ons get a section of their own.
+    const productEntries = entries.filter(
+        ({ product }) => product.kind === 'product',
+    )
+    const availableEntries = productEntries.filter(
         ({ product }) => product.status !== 'preorder',
     )
-    const preorderEntries = entries.filter(
+    const preorderEntries = productEntries.filter(
         ({ product }) => product.status === 'preorder',
     )
+    // Subtotal only: postage depends on the address, so a "Total" here would
+    // just repeat the subtotal and understate the order. The footer says
+    // shipping is added at checkout, where the real total first exists.
     const summaryLines = [
         {
             id: 'subtotal',
             label: 'Subtotal',
             amountCents: subtotalCents,
-        },
-        {
-            id: 'total',
-            label: 'Total',
-            amountCents: subtotalCents,
+            // The only figure in the summary, so it reads as the headline.
             highlighted: true,
         },
     ]
@@ -48,7 +53,7 @@ export default function CartView({
     return (
         // A row that stacks below 900px: the item list grows, the summary is fixed beside it.
         <div className="flex flex-col gap-[50px] min-[1200px]:flex-row min-[1200px]:items-start">
-            <div className="flex w-full flex-1 flex-col gap-16">
+            <div className="flex w-full flex-1 flex-col gap-8">
                 <CartItemsSection
                     items={availableEntries}
                     imageSrcById={imageSrcById}
@@ -56,8 +61,14 @@ export default function CartView({
                     onRemove={removeItem}
                 />
                 <CartItemsSection
-                    title="Preorder Now"
+                    title="Pre-orders"
                     items={preorderEntries}
+                    imageSrcById={imageSrcById}
+                    onInputChange={updateQuantity}
+                    onRemove={removeItem}
+                />
+                <CartAddonsSection
+                    addons={addons}
                     imageSrcById={imageSrcById}
                     onInputChange={updateQuantity}
                     onRemove={removeItem}
@@ -67,7 +78,11 @@ export default function CartView({
             <div className="w-full min-[1200px]:w-96 min-[1200px]:shrink-0">
                 <SummaryCard title="Order Summary" className="w-full">
                     <SummaryLineList lines={summaryLines} />
-                    <CartSummaryFooter />
+                    <CartSummaryFooter
+                        preorder={orderPreorder(
+                            entries.map(({ product }) => product),
+                        )}
+                    />
                 </SummaryCard>
             </div>
         </div>

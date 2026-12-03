@@ -11,7 +11,7 @@ import { StripePaymentForm } from './StripePaymentForm'
 
 /** Step two: the Checkout Session. Both columns share one provider, since the summary reads from it. */
 export default function CheckoutPaymentStep() {
-    const { clientSecret, error } = useCheckoutSession()
+    const { clientSecret, preorder, error } = useCheckoutSession()
 
     if (error && !clientSecret) {
         return (
@@ -55,7 +55,7 @@ export default function CheckoutPaymentStep() {
         >
             <CheckoutRow>
                 <StripePaymentForm error={error} />
-                <CheckoutSessionSummary />
+                <CheckoutSessionSummary preorder={preorder} />
             </CheckoutRow>
         </CheckoutElementsProvider>
     )

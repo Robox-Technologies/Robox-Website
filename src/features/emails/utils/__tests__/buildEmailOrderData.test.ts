@@ -13,14 +13,6 @@ vi.mock('@/utils/server/stripe/shippingProduct.server', () => ({
     resolveShippingProductId: () => resolveShippingProductId(),
 }))
 
-vi.mock('@/utils/server/stripe/resolveBilling.server', () => ({
-    resolveBilling: () => ({
-        name: 'Ada Lovelace',
-        address: '42 Analytical Engine Way\nMelbourne VIC 3000\nAustralia',
-        billing: 'Visa\nEnding in ••••4242',
-    }),
-}))
-
 const { buildEmailOrderData } = await import('../buildEmailOrderData.server')
 
 /** `expandProduct: false` reproduces a session where Stripe returns the product as an id. */
@@ -71,8 +63,12 @@ function session({
     } as unknown as Stripe.Checkout.Session
 }
 
-/** The webhook's charge: where the order id, address and card now come from. */
-const charge = { payment_intent: 'pi_123' } as unknown as Stripe.Charge
+/** Name, address and card: from the webhook's charge, or recorded at a decline. */
+const charge = {
+    name: 'Ada Lovelace',
+    address: '42 Analytical Engine Way\nMelbourne VIC 3000\nAustralia',
+    billing: 'Visa\nEnding in ••••4242',
+}
 
 beforeEach(() => {
     resolveShippingProductId.mockClear()
@@ -108,7 +104,13 @@ describe('buildEmailOrderData', () => {
         expect(resolveShippingProductId).not.toHaveBeenCalled()
     })
 
-    it('takes the order id from the charge', async () => {
+    it('passes the billing details through', async () => {
+        const data = await buildEmailOrderData(session(), charge)
+        expect(data.name).toBe('Ada Lovelace')
+        expect(data.billing).toBe('Visa\nEnding in ••••4242')
+    })
+
+    it('takes the order id from the session', async () => {
         const data = await buildEmailOrderData(session(), charge)
         expect(data.orderId).toBe('pi_123')
     })

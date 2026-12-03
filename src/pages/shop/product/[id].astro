@@ -8,14 +8,19 @@ import Carousel from '@/features/catalog/components/Carousel'
 import ProductPurchase from '@/components/shop/purchase/ProductPurchase'
 import AddedToCartDialog from '@/components/shop/purchase/addedToCartDialog.astro'
 import { formatStatus } from '@/features/catalog/utils/formatStatus'
+import { shipsWhen } from '@/features/catalog/utils/formatShipDate'
 import { formatPrice } from '@/utils/formatPrice'
 import { toDescription } from '@/data/seo'
 
 export const getStaticPaths = (async () => {
     const products = await getAllProducts()
-    return products.map((product) => ({
-        params: { id: product.internalName },
-    }))
+    // Add-ons have no page: they carry no photos or description here, and
+    // can't be bought on their own.
+    return products
+        .filter((product) => product.kind === 'product')
+        .map((product) => ({
+            params: { id: product.internalName },
+        }))
 }) satisfies GetStaticPaths
 
 const { id } = Astro.params
@@ -67,7 +72,7 @@ if (!description) {
     )
 }
 
-const statusText = formatStatus(product.status)
+const statusText = formatStatus(product)
 const priceText = formatPrice(product.price)
 
 /**
@@ -85,7 +90,7 @@ const metaDescription = toDescription(
     {/* The original's --articleMargin: 64px, halved below 1000px. */}
     <Article className="p-16 max-[1000px]:p-8">
         <p class="my-4 text-base">
-            <a href="/shop" class="underline opacity-80 hover:opacity-100">Shop all</a>
+            <a href="/shop" class="underline opacity-80 hover:opacity-100">Shop</a>
             &nbsp;/&nbsp;{product.name}
         </p>
         <div class="w-full flex flex-row max-[1250px]:flex-col gap-8">
@@ -97,7 +102,14 @@ const metaDescription = toDescription(
                        authored as HTML upstream in Stripe. */
                     product.banner && (
                         <div
-                            class="product-banner mb-4 rounded-lg bg-green px-3 py-2"
+                            class:list={[
+                                'product-banner mb-4 rounded-lg px-3 py-2',
+                                // White on blue: the body colour on blue
+                                // doesn't have the contrast to read.
+                                product.bannerColor === 'blue'
+                                    ? 'product-banner-blue bg-blue text-white'
+                                    : 'bg-green',
+                            ]}
                             set:html={product.banner}
                         />
                     )
@@ -116,9 +128,21 @@ const metaDescription = toDescription(
                     {product.description}
                 </p>
                 <p class={`${statusText.color} my-0`}>{statusText.text}</p>
-                <div class="flex flex-col gap-4 w-50 mt-8">
-                    <ProductPurchase product={product} client:only="react" />
+                {/* No fixed width here: the add-on checkboxes need the column's width, and the stepper and button size themselves. */}
+                <div class="flex flex-col gap-4 mt-8">
+                    <ProductPurchase product={product} products={products} client:only="react" />
                     <AddedToCartDialog product={product} image={images[0].src} />
+                    {
+                        /* Rendered here rather than in the island so it's in
+                           the page from the first paint, not after hydration. */
+                        product.shipDate && (
+                            <p class="text-base text-gray-600 my-0">
+                                This is a pre-order: you'll be charged at
+                                checkout, and it ships{' '}
+                                {shipsWhen(product.shipDate)}.
+                            </p>
+                        )
+                    }
                 </div>
             </div>
         </div>
@@ -133,5 +157,11 @@ const metaDescription = toDescription(
        the way the original's .product-banner did. */
     .product-banner :global(*) {
         margin: 0;
+    }
+
+    /* The base layer colours text elements directly, which would beat the
+       banner's white. Only on blue: the green banner keeps the body colour. */
+    .product-banner-blue :global(*) {
+        color: inherit;
     }
 </style>

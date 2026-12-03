@@ -21,6 +21,8 @@ export interface ReceiptEmailProps {
     total: string
     address: string
     billing: string
+    /** When a pre-order ships, e.g. "in March 2027" or "soon"; absent for a normal order. */
+    shipsWhen?: string
 }
 
 /**
@@ -38,6 +40,7 @@ export const ReceiptEmail = ({
     total,
     address,
     billing,
+    shipsWhen,
 }: ReceiptEmailProps) => {
     return (
         <EmailLayout
@@ -53,6 +56,14 @@ export const ReceiptEmail = ({
                 Thank you for your purchase!
                 <br />
                 <br />
+                {shipsWhen ? (
+                    <>
+                        Your order includes pre-orders, so it will ship{' '}
+                        <strong>{shipsWhen}</strong>.
+                        <br />
+                        <br />
+                    </>
+                ) : null}
                 Please see your order details below.
             </Text>
 
@@ -103,6 +114,8 @@ export const previewProps: ReceiptEmailProps = {
     total: 'AU$186.95',
     address: '42 Analytical Engine Way\nMelbourne VIC 3000\nAustralia',
     billing: 'Visa\nEnding in ••••4242\nExpires on 4/29',
+    // Shows the pre-order sentence in the preview; drop it to see a normal order.
+    shipsWhen: 'in March 2027',
 }
 
 export const Template = ReceiptEmail

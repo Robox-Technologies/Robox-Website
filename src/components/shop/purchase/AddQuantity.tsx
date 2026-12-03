@@ -1,6 +1,5 @@
 import Button from '@/components/button'
 import { faMinus, faPlus } from '@fortawesome/free-solid-svg-icons'
-import { addToCart } from '@/state/cartActions'
 import {
     CART_MAX_QUANTITY,
     CART_MIN_QUANTITY,
@@ -8,75 +7,43 @@ import {
     decrementQuantity,
     incrementQuantity,
 } from '@/features/shop/cart/utils/quantity'
-import { toast } from '@/libs/ui/toast'
 import { twMerge } from 'tailwind-merge'
-import type { FormHTMLAttributes } from 'react'
+import type { HTMLAttributes } from 'react'
 
+/**
+ * A -/+ quantity stepper. It only edits the number: what that number is for -
+ * adding to the cart, or changing a cart line - is up to whoever renders it.
+ *
+ * Held to `min`-`max` (a cart line's 1-99 by default), with each button
+ * disabled once it has nowhere left to go, so a capped quantity reads as capped
+ * rather than as a button that does nothing.
+ */
 export default function AddQuantity({
     quantity,
     setQuantity,
-    submitToCart = true,
-    onAdded,
+    min = CART_MIN_QUANTITY,
+    max = CART_MAX_QUANTITY,
     className,
     ...props
-}: FormHTMLAttributes<HTMLFormElement> & {
+}: HTMLAttributes<HTMLDivElement> & {
     quantity: number
     setQuantity: React.Dispatch<React.SetStateAction<number>>
-    submitToCart?: boolean
-    onAdded?: (quantity: number) => void
+    min?: number
+    max?: number
 }) {
+    const bounds = { min, max }
     const onChangeHandler = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setQuantity(clampQuantity(e.target.value))
+        setQuantity(clampQuantity(e.target.value, bounds))
     }
     const increment = () => {
-        setQuantity((prev) => incrementQuantity(prev))
+        setQuantity((prev) => incrementQuantity(prev, bounds))
     }
     const decrement = () => {
-        setQuantity((prev) => decrementQuantity(prev))
-    }
-    const onSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
-        e.preventDefault()
-
-        if (!submitToCart) {
-            return
-        }
-
-        const productId =
-            (e.currentTarget as HTMLFormElement).getAttribute(
-                'data-product-id',
-            ) || ''
-
-        if (!productId) {
-            toast.danger({
-                title: 'Cart Error',
-                message: 'Unable to add this item to cart right now.',
-                durationMs: 5000,
-            })
-            return
-        }
-
-        if (quantity < CART_MIN_QUANTITY) {
-            toast.warning({
-                title: 'Quantity Needed',
-                message:
-                    'Please choose at least one item before adding to cart.',
-                durationMs: 5000,
-            })
-            return
-        }
-
-        addToCart(productId, quantity)
-        onAdded?.(quantity)
-        toast.success({
-            title: 'Added to Cart',
-            message: `Added ${quantity} item${quantity === 1 ? '' : 's'} to your cart.`,
-            durationMs: 3500,
-        })
+        setQuantity((prev) => decrementQuantity(prev, bounds))
     }
     return (
-        <form
+        <div
             {...props}
-            onSubmit={onSubmit}
             className={twMerge(
                 /*
                  * The original's `.cart-quantity-button` is a flat 200px wide.
@@ -94,14 +61,16 @@ export default function AddQuantity({
                 icon={faMinus}
                 iconStyle="text-black text-sm"
                 className="rounded-l-full! rounded-r-none! bg-white border-2 border-r-0 p-0! w-[30px] border-black flex items-center justify-center h-full"
+                aria-label="Decrease quantity"
+                disabled={quantity <= min}
                 onClick={decrement}
             />
             <input
                 type="number"
                 className="w-35 min-w-0 flex-1 text-xl text-center text-black border-2 border-black h-full no-spinner"
                 value={quantity.toString()}
-                min={CART_MIN_QUANTITY}
-                max={CART_MAX_QUANTITY}
+                min={min}
+                max={max}
                 onChange={onChangeHandler}
             />
             <Button
@@ -109,8 +78,10 @@ export default function AddQuantity({
                 icon={faPlus}
                 iconStyle="text-black text-sm"
                 className="rounded-r-full! rounded-l-none! bg-white border-2 border-l-0 border-black p-0! w-[30px] flex text-center items-center justify-center h-full"
+                aria-label="Increase quantity"
+                disabled={quantity >= max}
                 onClick={increment}
             />
-        </form>
+        </div>
     )
 }

@@ -9,6 +9,14 @@ import { isValidStatus } from 'src/types/guards/shop'
 import { readPriceDetails } from './readPrice.server'
 import { SHIPPING_PRODUCT_MARKER } from '@/features/shop/checkout/utils/shippingLineItem'
 import { readCombo, readPackaging } from './readPackaging.server'
+import {
+    readAddonIds,
+    readBanner,
+    readKind,
+    readShipDate,
+    withAddons,
+    type CatalogEntry,
+} from './readCatalogMetadata.server'
 
 /** Short enough that a dashboard change shows up on its own, long enough to absorb a burst. */
 const PRODUCT_CACHE_TTL_MS = 60_000
@@ -22,7 +30,7 @@ async function fetchAllProducts(): Promise<Product[]> {
         // `currency_options` only comes back expanded, and the currency switcher reads it.
         expand: ['data.default_price.currency_options'],
     })
-    const products = await Promise.all(
+    const entries = await Promise.all(
         stripeProducts.data
             // Postage's own Product isn't something the shop sells. Filtered before
             // validation, so it never reports itself as misconfigured.
@@ -44,11 +52,15 @@ async function fetchAllProducts(): Promise<Product[]> {
                 }
             }),
     )
-    return products.filter((product): product is Product => product !== null)
+    // An `addons` id has to name an add-on that survived validation, which is
+    // only known once every product has been read.
+    return withAddons(
+        entries.filter((entry): entry is CatalogEntry => entry !== null),
+    )
 }
 
 /** One product, or a throw naming what's wrong with it. The caller decides whether that's fatal. */
-async function readProduct(product: Stripe.Product): Promise<Product> {
+async function readProduct(product: Stripe.Product): Promise<CatalogEntry> {
     // Checked, not cast: a half-finished draft has no default price, and a TypeError
     // wouldn't name the product that needs one.
     const price = product.default_price
@@ -70,7 +82,10 @@ async function readProduct(product: Stripe.Product): Promise<Product> {
         throw new Error('missing weight metadata')
     }
 
-    return {
+    const shipDate = readShipDate(product, status)
+    const banner = readBanner(product, shipDate)
+
+    const catalogProduct: CatalogEntry['product'] = {
         // URL slug for the product page. Derived from the name rather than set
         // by hand so it cannot drift from what the catalog shows.
         internalName: slugify(product.name, {
@@ -80,8 +95,11 @@ async function readProduct(product: Stripe.Product): Promise<Product> {
         name: product.name,
         description: product.description ?? '',
         item_id: product.id,
+        kind: readKind(product),
         status,
-        banner: await renderBanner(product.metadata.banner),
+        shipDate,
+        banner: await renderBanner(banner.markdown),
+        bannerColor: banner.color,
         ...priceDetails,
         weight: Number(weight),
         packaging: readPackaging(product.metadata, product.name, {
@@ -89,6 +107,8 @@ async function readProduct(product: Stripe.Product): Promise<Product> {
         }),
         combo,
     }
+
+    return { product: catalogProduct, addonIds: readAddonIds(product) }
 }
 
 /** Cached because every unauthenticated `/_actions/*` call reads it, as does every build page. */

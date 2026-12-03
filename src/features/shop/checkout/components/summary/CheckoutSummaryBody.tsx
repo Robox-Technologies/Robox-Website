@@ -14,9 +14,11 @@ function describeShipping({
     shippingLoading: boolean
     shippingError: string | null
 }): string {
-    if (shippingError) return shippingError
+    // The full error sits beside the address form; repeating it here
+    // squeezed a sentence from Australia Post into a narrow figure column.
+    if (shippingError) return 'Unavailable'
     if (shippingLoading) return 'Calculating...'
-    if (shippingCents === null) return 'Calculated at checkout'
+    if (shippingCents === null) return 'Enter your address'
     return formatPrice(shippingCents, true)
 }
 
@@ -25,14 +27,12 @@ export default function CheckoutSummaryBody({
     shippingCents,
     shippingLoading,
     shippingError,
-    totalCents,
     shippingLabel,
 }: {
     subtotalCents: number
     shippingCents: number | null
     shippingLoading: boolean
     shippingError: string | null
-    totalCents: number
     /** The chosen service, e.g. "Express shipping", once one is priced. */
     shippingLabel?: string | null
 }) {
@@ -51,14 +51,18 @@ export default function CheckoutSummaryBody({
                 })}
             />
 
-            <div className="mt-auto">
-                <hr className="mb-4 border-t border-gray-200" />
-                <CheckoutSummaryRow
-                    label="Total"
-                    value={formatPrice(totalCents, true)}
-                    emphasized
-                />
-            </div>
+            {/* No total until postage is known: subtotal alone would be a
+                "total" the customer can't actually pay. */}
+            {shippingCents !== null && !shippingLoading && !shippingError ? (
+                <div className="mt-auto">
+                    <hr className="mb-4 border-t border-gray-200" />
+                    <CheckoutSummaryRow
+                        label="Total"
+                        value={formatPrice(subtotalCents + shippingCents, true)}
+                        emphasized
+                    />
+                </div>
+            ) : null}
         </div>
     )
 }

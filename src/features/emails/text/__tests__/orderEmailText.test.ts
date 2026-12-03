@@ -1,10 +1,11 @@
-/** Pins the internal notice's contents and the `[TEST]` marker. */
+/** Pins the receipt's pre-order line, and the internal notice's contents and `[TEST]` marker. */
 
 import { describe, expect, it } from 'vitest'
 
 import {
     buildInternalOrderSubject,
     buildInternalOrderText,
+    buildReceiptText,
     type InternalOrderTextData,
 } from '../orderEmailText'
 
@@ -79,6 +80,13 @@ describe('buildInternalOrderText', () => {
         expect(buildInternalOrderText(orderData())).not.toContain('[TEST]')
     })
 
+    it('tells the packer to hold a pre-order', () => {
+        expect(
+            buildInternalOrderText(orderData({ holdUntil: 'March 2027' })),
+        ).toContain('Pre-order - hold this order until March 2027.')
+        expect(buildInternalOrderText(orderData())).not.toContain('Pre-order')
+    })
+
     it('says so when no service was recorded', () => {
         expect(
             buildInternalOrderText(orderData({ shippingMethod: undefined })),
@@ -98,5 +106,21 @@ describe('buildInternalOrderText', () => {
         )
 
         expect(text).toContain('+ 3 further parcels not listed')
+    })
+})
+
+describe('buildReceiptText', () => {
+    it('says when a pre-order ships', () => {
+        expect(
+            buildReceiptText({ ...orderData(), shipsWhen: 'in March 2027' }),
+        ).toContain(
+            'Thank you for your purchase! Your order includes pre-orders, so it will ship in March 2027. Please see your order details below.',
+        )
+    })
+
+    it('leaves a normal order as it was', () => {
+        expect(buildReceiptText(orderData())).toContain(
+            'Thank you for your purchase! Please see your order details below.',
+        )
     })
 })

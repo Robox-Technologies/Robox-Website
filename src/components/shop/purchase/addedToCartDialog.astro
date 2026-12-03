@@ -4,6 +4,7 @@ import ModalDialog from '@/components/modalDialog.astro'
 import Button from '@/components/button'
 import type { Product } from '@/types/shop'
 import { formatPrice } from '@/utils/formatPrice'
+import { formatStatus } from '@/features/catalog/utils/formatStatus'
 
 interface Props {
     product: Product
@@ -13,16 +14,18 @@ interface Props {
 const { product, image } = Astro.props
 ---
 
-{/* `ProductPurchase.tsx` fills in the quantity and total, then opens this once the add succeeds. */}
+{/* `ProductPurchase.tsx` fills in the quantity, add-ons and total, then opens this once the add succeeds. */}
 <ModalDialog id="added-to-cart-dialog" title="Added to Cart!" closeLabel="Close added to cart">
     <div class="flex items-center gap-4 px-8 py-2">
         {/* Decorative: the name beside it says what it is. */}
         <img src={image.src} alt="" class="aspect-square w-24 shrink-0 rounded-xl object-cover" />
         <div class="flex min-w-0 flex-1 flex-col gap-1">
-            <p class="text-lg font-bold">
-                {product.name} <span class="font-normal text-gray-500">× <span class="addedToCartQuantity">1</span></span>
-            </p>
+            <p class="text-lg font-bold">{product.name}</p>
+            {/* Same wording and colour as the shop card and product page, so it reads as the same promise everywhere. */}
+            {product.status === 'preorder' && <p class="text-base font-semibold text-blue">{formatStatus(product).text}</p>}
+            <p class="text-base">Qty: <span class="addedToCartQuantity">1</span></p>
             <p class="text-sm text-gray-500">{formatPrice(product.price)} each</p>
+            <div class="addedToCartAddons flex flex-col gap-1"></div>
             <p class="text-lg">Total: <span class="addedToCartTotal font-bold">{formatPrice(product.price)}</span></p>
         </div>
     </div>

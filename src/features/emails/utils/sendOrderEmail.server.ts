@@ -1,6 +1,7 @@
 import { render } from 'jsx-email'
 import { Resend } from 'resend'
 import type { Stripe } from 'stripe'
+import type { ResolvedBilling } from '@/utils/server/stripe/resolveBilling.server'
 
 import { ReceiptEmail } from '@/features/emails/templates/ReceiptEmail'
 import { PaymentFailedEmail } from '@/features/emails/templates/PaymentFailedEmail'
@@ -51,9 +52,15 @@ async function buildCustomerEmail(
         billing: orderData.billing,
     }
 
-    const element = success
-        ? ReceiptEmail({ ...shared, address: orderData.address })
-        : PaymentFailedEmail(shared)
+    // Only the receipt says where and when it ships: a failed payment isn't
+    // going anywhere.
+    const receipt = {
+        ...shared,
+        address: orderData.address,
+        shipsWhen: orderData.shipsWhen,
+    }
+
+    const element = success ? ReceiptEmail(receipt) : PaymentFailedEmail(shared)
 
     return {
         kind: success ? 'receipt' : 'payment failed',
@@ -87,6 +94,7 @@ async function buildInternalEmail(
         total: orderData.total,
         address: orderData.address,
         packing: orderData.packing,
+        holdUntil: orderData.holdUntil,
         testMode: orderData.testMode,
     })
 
@@ -124,10 +132,10 @@ async function send(email: OutgoingEmail): Promise<string | undefined> {
 
 export async function sendOrderEmail(
     session: Stripe.Checkout.Session,
-    charge: Stripe.Charge,
+    billing: ResolvedBilling,
     success: boolean,
 ) {
-    const orderData = await buildEmailOrderData(session, charge)
+    const orderData = await buildEmailOrderData(session, billing)
     if (!orderData.to) {
         throw new Error('Receipt Email is not defined')
     }

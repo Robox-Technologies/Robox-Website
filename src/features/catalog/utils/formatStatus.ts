@@ -1,10 +1,14 @@
-import type { ProductStatus } from '@/types/shop'
+import type { Product } from '@/types/shop'
+import { formatShipDate, hasShipDatePassed } from './formatShipDate'
 
-export function formatStatus(status: ProductStatus): {
+export function formatStatus(
+    product: Pick<Product, 'status' | 'shipDate'>,
+    now: Date = new Date(),
+): {
     text: string
     color: string
 } {
-    switch (status) {
+    switch (product.status) {
         case 'available':
             return {
                 text: 'Available for Purchase',
@@ -12,7 +16,7 @@ export function formatStatus(status: ProductStatus): {
             }
         case 'preorder':
             return {
-                text: 'Coming Soon',
+                text: preorderText(product, now),
                 color: 'text-blue text-lg',
             }
         case 'not-available':
@@ -21,4 +25,15 @@ export function formatStatus(status: ProductStatus): {
                 color: 'text-[#df1b41] text-lg',
             }
     }
+}
+
+function preorderText(
+    { shipDate }: Pick<Product, 'shipDate'>,
+    now: Date,
+): string {
+    // The catalog never lets a pre-order through without a date; the
+    // fallback is only for the type.
+    if (!shipDate) return 'Pre-order'
+    if (hasShipDatePassed(shipDate, now)) return 'Pre-order · Shipping soon'
+    return `Pre-order · Ships ${formatShipDate(shipDate)}`
 }

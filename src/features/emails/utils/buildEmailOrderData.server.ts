@@ -2,8 +2,13 @@ import type { Stripe } from 'stripe'
 
 import type { OrderItem } from '@/features/emails/components/OrderSummary'
 import type { PackingSummary } from '@/features/emails/components/PackingList'
-import { resolveBilling } from '@/utils/server/stripe/resolveBilling.server'
+import type { ResolvedBilling } from '@/utils/server/stripe/resolveBilling.server'
 import { formatMoney } from '@/utils/formatPrice'
+import {
+    formatShipDate,
+    isShipDate,
+    shipsWhen,
+} from '@/features/catalog/utils/formatShipDate'
 import { isShippingLine } from '@/features/shop/checkout/utils/shippingLineItem'
 import { resolveShippingProductId } from '@/utils/server/stripe/shippingProduct.server'
 import { parseShipmentMetadata } from '@/features/shop/checkout/utils/packaging.server'
@@ -20,6 +25,10 @@ export interface EmailOrderData {
     total: string
     address: string
     billing: string
+    /** When a pre-order ships, "in March 2027" or "soon"; undefined otherwise. */
+    shipsWhen?: string
+    /** A pre-order's ship month, e.g. "March 2027": don't post before it. Internal email only. */
+    holdUntil?: string
     /** How the order was packed, from the PaymentIntent metadata. Internal email only. */
     packing: PackingSummary | null
     /** Whether the payment was taken in Stripe's sandbox; the internal subject says so. */
@@ -48,20 +57,19 @@ function toPackingSummary(
 }
 
 /**
- * Turns a Checkout Session and the charge from the webhook into the strings the order
- * emails render. Everything comes off the session, in its own currency, so the receipt
- * can't disagree with the summary the customer saw; the charge supplies the address and
- * payment method, so nothing needs PaymentIntents access.
+ * Turns a Checkout Session into the strings the order emails render. Everything comes
+ * off the session, in its own currency, so the receipt can't disagree with the summary
+ * the customer saw. Name, address and payment method are passed in (from the webhook's
+ * charge, or what was recorded at a decline): the server's restricted Stripe key has no
+ * PaymentIntents, PaymentMethods or Charges access.
  */
 export async function buildEmailOrderData(
     session: Stripe.Checkout.Session,
-    charge: Stripe.Charge,
+    { name, address, billing }: ResolvedBilling,
 ): Promise<EmailOrderData> {
     const currency = session.currency ?? 'aud'
     const money = (minorUnits: number) =>
         formatMoney(minorUnits, currency, { forceCents: true })
-
-    const { name, address, billing } = resolveBilling(session, charge)
 
     const date = new Date().toLocaleDateString('en-AU', {
         year: 'numeric',
@@ -70,12 +78,9 @@ export async function buildEmailOrderData(
     })
 
     const paymentIntentId =
-        (typeof charge.payment_intent === 'string'
-            ? charge.payment_intent
-            : charge.payment_intent?.id) ??
-        (typeof session.payment_intent === 'string'
+        typeof session.payment_intent === 'string'
             ? session.payment_intent
-            : session.payment_intent?.id)
+            : session.payment_intent?.id
 
     // Postage rides in as a line item (see `createCheckoutSession`), so it has to be
     // told apart from what the customer ordered.
@@ -120,6 +125,11 @@ export async function buildEmailOrderData(
             ? (session.shipping_cost.shipping_rate.display_name ?? undefined)
             : undefined)
 
+    // Recorded on the order at checkout, so a product that's since shipped
+    // or had its date moved still reads as the customer was told.
+    const shipsBy = metadata?.shipsBy
+    const shipsWhenText = isShipDate(shipsBy) ? shipsWhen(shipsBy) : undefined
+
     return {
         to: session.customer_details?.email ?? '',
         name: name || 'Customer',
@@ -138,6 +148,9 @@ export async function buildEmailOrderData(
         total: money(session.amount_total ?? 0),
         address,
         billing,
+        shipsWhen: shipsWhenText,
+        // The month itself, even once passed: the packer needs the date, not "soon".
+        holdUntil: isShipDate(shipsBy) ? formatShipDate(shipsBy) : undefined,
         packing: toPackingSummary(metadata),
         // `livemode` is which set of keys took the payment, so it can't drift from a hostname.
         testMode: !session.livemode,

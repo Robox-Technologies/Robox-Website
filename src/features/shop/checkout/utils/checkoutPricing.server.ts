@@ -1,5 +1,7 @@
 import { getAllProducts } from '@/utils/server/stripe/getAllProducts.server'
 import type { CartItems } from '@/features/shop/cart/types/cart'
+import { findAddonExcess } from '@/features/shop/cart/utils/addons'
+import { CART_MAX_QUANTITY } from '@/features/shop/cart/utils/quantity'
 import type { Product } from '@/types/shop'
 import {
     estimateFor,
@@ -54,6 +56,15 @@ export type ResolvedEntry = {
 
 type CartLike = Record<string, number> | CartItems
 
+/**
+ * A checkout request that can't be priced as sent (unknown product, too many
+ * add-ons, no postcode). The actions report it as a 400; its own class keeps
+ * this module free of `astro:actions` so it can be unit-tested.
+ */
+export class CheckoutInputError extends Error {
+    override name = 'CheckoutInputError'
+}
+
 /** A cart quantity in either shape the client sends. Non-finite values become 0. */
 function readQuantity(value: number | { quantity: number }): number {
     const quantity = typeof value === 'number' ? value : value.quantity
@@ -83,19 +94,21 @@ async function resolveEntries(cart: CartLike): Promise<ResolvedEntry[]> {
 
     const sanitized = sanitizeCart(cart)
     if (sanitized.length === 0) {
-        throw new Error('At least one product is required')
+        throw new CheckoutInputError('At least one product is required')
     }
 
-    return sanitized.map(({ productKey, quantity }) => {
+    const entries = sanitized.map(({ productKey, quantity }) => {
         const product =
             byInternalName.get(productKey) ?? byItemId.get(productKey)
 
         if (!product) {
-            throw new Error(`Unknown product ${productKey}`)
+            throw new CheckoutInputError(`Unknown product ${productKey}`)
         }
 
         if (product.status === 'not-available') {
-            throw new Error(`Product ${product.internalName} is unavailable`)
+            throw new CheckoutInputError(
+                `Product ${product.internalName} is unavailable`,
+            )
         }
 
         return {
@@ -107,6 +120,77 @@ async function resolveEntries(cart: CartLike): Promise<ResolvedEntry[]> {
             product,
         }
     })
+
+    assertQuantitiesAllowed(entries)
+    assertAddonsAllowed(entries, allProducts)
+    return entries
+}
+
+/**
+ * Refuses more than the cart's per-line limit of any one product. The cart
+ * stepper stops at the same number, so only a hand-crafted request gets here -
+ * and without this, one could price thousands of units and have each turned
+ * into parcels and Australia Post quotes.
+ *
+ * Totalled per product rather than per line, so the same product sent under
+ * both its cart key and its Stripe id can't get twice the limit.
+ */
+function assertQuantitiesAllowed(entries: ResolvedEntry[]) {
+    const totals = new Map<string, { product: Product; quantity: number }>()
+    for (const { product, quantity } of entries) {
+        const total = totals.get(product.item_id)
+        totals.set(product.item_id, {
+            product,
+            quantity: (total?.quantity ?? 0) + quantity,
+        })
+    }
+
+    for (const { product, quantity } of totals.values()) {
+        if (quantity > CART_MAX_QUANTITY) {
+            throw new CheckoutInputError(
+                `${product.name} x ${quantity} exceeds the ${CART_MAX_QUANTITY} allowed per order. For larger orders, email hello@robox.com.au`,
+            )
+        }
+    }
+}
+
+/**
+ * Refuses a cart holding more of an add-on than its products allow, including
+ * an add-on with nothing to go with it. The cart clamps itself to the same rule
+ * (`findAddonExcess` is shared), so only a stale or hand-crafted request gets
+ * here - but this is the check that actually holds.
+ *
+ * Runs on the resolved entries rather than the raw request, so an add-on can't
+ * be smuggled past it under its Stripe id instead of its cart key.
+ */
+function assertAddonsAllowed(entries: ResolvedEntry[], catalog: Product[]) {
+    const cart: CartItems = {}
+    for (const { product, quantity } of entries) {
+        const key = product.internalName
+        cart[key] = { quantity: (cart[key]?.quantity ?? 0) + quantity }
+    }
+
+    const [excess] = findAddonExcess(cart, catalog)
+    if (!excess) return
+
+    const name =
+        catalog.find(({ internalName }) => internalName === excess.addon)
+            ?.name ?? excess.addon
+
+    if (excess.max === 0) {
+        const offeredBy = catalog
+            .filter((product) => product.addons.includes(excess.addon))
+            .map((product) => product.name)
+        throw new CheckoutInputError(
+            offeredBy.length > 0
+                ? `${name} can only be bought with ${offeredBy.join(' or ')}`
+                : `${name} can't be bought on its own`,
+        )
+    }
+
+    throw new CheckoutInputError(
+        `${name} x ${excess.quantity} exceeds the ${excess.max} allowed for this order`,
+    )
 }
 
 export async function calculateCheckoutTotals(
@@ -129,11 +213,15 @@ export async function calculateCheckoutTotals(
         const requiresPostcode = country === DOMESTIC_COUNTRY_CODE
 
         if (!country) {
-            throw new Error('Country is required when requesting shipping')
+            throw new CheckoutInputError(
+                'Country is required when requesting shipping',
+            )
         }
 
         if (requiresPostcode && !postcode) {
-            throw new Error('Postcode is required for domestic shipping')
+            throw new CheckoutInputError(
+                'Postcode is required for domestic shipping',
+            )
         }
 
         const catalogById = new Map(
@@ -176,7 +264,9 @@ export async function calculateCheckoutTotals(
     const totalCents = subtotalCents + shippingCents
 
     if (totalCents < MIN_CHARGE_CENTS) {
-        throw new Error('Validated total is below minimum charge amount')
+        throw new CheckoutInputError(
+            'Validated total is below minimum charge amount',
+        )
     }
 
     return {
@@ -205,7 +295,10 @@ export async function normalizeCartMetadata(cart: CartLike): Promise<string> {
 /** Stripe truncates metadata values past 500 characters. */
 const METADATA_VALUE_LIMIT = 500
 
-/** The cart as a readable line for the Stripe dashboard: "Ro/Box x 2, Ro/Box 10-Pack x 1". */
+/**
+ * The cart as a readable line for the Stripe dashboard: "Ro/Box x 2, Ro/Box 10-Pack x 1",
+ * with pre-orders marked "(pre-order, ships 2027-03)".
+ */
 export async function describeCartForHumans(cart: CartLike): Promise<string> {
     const entries = await resolveEntries(cart)
     const products = await getAllProducts()
@@ -213,7 +306,12 @@ export async function describeCartForHumans(cart: CartLike): Promise<string> {
 
     const parts = entries.map((entry) => {
         const name = byId.get(entry.itemId)?.name ?? entry.itemId
-        return `${name} x ${entry.quantity}`
+        // Flagged so a pre-order line can't be mistaken for one to post today.
+        const preorder =
+            entry.product.status === 'preorder' && entry.product.shipDate
+                ? ` (pre-order, ships ${entry.product.shipDate})`
+                : ''
+        return `${name} x ${entry.quantity}${preorder}`
     })
 
     const summary = parts.join(', ')

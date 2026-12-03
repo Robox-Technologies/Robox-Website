@@ -93,3 +93,40 @@ export function resolveBilling(
 
     return { name, address, billing: billingLines.join('\n') }
 }
+
+/**
+ * Where a declined attempt's name, address and payment method are kept until the session
+ * expires (see the webhook). Session metadata, because the server's key can write Checkout
+ * Sessions but can't read charges back later.
+ */
+export const DECLINED_BILLING_KEY = 'declinedBilling'
+
+/** Stripe caps a metadata value at 500 characters. */
+const METADATA_VALUE_LIMIT = 500
+
+/** `ResolvedBilling` as a metadata value; the address is dropped first if it won't fit. */
+export function serializeBilling(billing: ResolvedBilling): string {
+    const full = JSON.stringify(billing)
+    if (full.length <= METADATA_VALUE_LIMIT) return full
+    const withoutAddress = JSON.stringify({ ...billing, address: '' })
+    return withoutAddress.length <= METADATA_VALUE_LIMIT
+        ? withoutAddress
+        : JSON.stringify({ name: null, address: '', billing: '' })
+}
+
+/** Reads back what `serializeBilling` stored, or null if there's nothing usable. */
+export function parseBilling(
+    value: string | null | undefined,
+): ResolvedBilling | null {
+    if (!value) return null
+    try {
+        const parsed = JSON.parse(value) as Partial<ResolvedBilling>
+        return {
+            name: typeof parsed.name === 'string' ? parsed.name : null,
+            address: typeof parsed.address === 'string' ? parsed.address : '',
+            billing: typeof parsed.billing === 'string' ? parsed.billing : '',
+        }
+    } catch {
+        return null
+    }
+}

@@ -8,11 +8,8 @@ interface ProductCardProps {
     /** The catalog entry, so the homepage shows the name and price Stripe holds. */
     product: Product
 }
-export default function ProductCard({
-    image,
-    product,
-}: ProductCardProps) {
-    const status = formatStatus(product.status)
+export default function ProductCard({ image, product }: ProductCardProps) {
+    const status = formatStatus(product)
     return (
         // Same behaviour as the shop's own product cards: the whole card is the
         // link, and the pill inside it is a label the card drives.

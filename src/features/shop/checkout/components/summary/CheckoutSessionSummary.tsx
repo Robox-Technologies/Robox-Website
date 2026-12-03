@@ -8,16 +8,24 @@ import {
 } from '../../utils/shippingLineItem'
 import { shippingServiceId } from '../../state/checkoutStore'
 import { shippingQuote } from '../../state/shippingStore'
+import CheckoutSummaryItems from './CheckoutSummaryItems'
 import CheckoutSummaryRow from './CheckoutSummaryRow'
 import CheckoutVoucher from './CheckoutVoucher'
 import { SUMMARY_CARD_CLASS } from './summaryCardClass'
+import PreorderNotice from '@/features/shop/cart/components/PreorderNotice'
+import type { OrderPreorder } from '@/features/shop/cart/utils/shipDate'
 
 /**
  * The order summary once a Checkout Session exists. Every figure comes off the session,
  * but re-rendered from `minorUnitsAmount` through `formatMoney` — Stripe writes AUD as
  * "A$" where the rest of the site writes "AU$".
  */
-export default function CheckoutSessionSummary() {
+export default function CheckoutSessionSummary({
+    preorder,
+}: {
+    /** What the server put on the order, not re-derived from the cart. */
+    preorder: OrderPreorder | null
+}) {
     const checkoutState = useCheckoutElements()
     const selectedService = useStore(shippingServiceId)
     const quote = useStore(shippingQuote)
@@ -69,6 +77,15 @@ export default function CheckoutSessionSummary() {
     return (
         <SummaryCard title="Order Summary" className={SUMMARY_CARD_CLASS}>
             <div className="flex flex-1 flex-col gap-4">
+                {/* Off the session, not the cart: this is what is charged. */}
+                <CheckoutSummaryItems
+                    items={productLines.map((line) => ({
+                        id: line.id,
+                        name: line.name,
+                        quantity: line.quantity,
+                        amount: money(line.subtotal),
+                    }))}
+                />
                 {/* The session's subtotal includes postage, so total the products separately. */}
                 <CheckoutSummaryRow
                     label="Subtotal"
@@ -114,6 +131,7 @@ export default function CheckoutSessionSummary() {
                         value={money(total.total)}
                         emphasized
                     />
+                    <PreorderNotice preorder={preorder} className="mt-4" />
                 </div>
             </div>
         </SummaryCard>

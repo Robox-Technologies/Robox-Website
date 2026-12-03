@@ -3,6 +3,12 @@ import type { APIRoute } from 'astro'
 import { Stripe } from 'stripe'
 import { stripeAPI } from '@/utils/server/stripe/index.server'
 import { sendOrderEmail } from '@/features/emails/utils/sendOrderEmail.server'
+import {
+    DECLINED_BILLING_KEY,
+    parseBilling,
+    resolveBilling,
+    serializeBilling,
+} from '@/utils/server/stripe/resolveBilling.server'
 
 const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET
 
@@ -21,7 +27,7 @@ function loadSession(id: string): Promise<Stripe.Checkout.Session> {
     })
 }
 
-/** The Checkout Session a charge was paid through, or null for a charge made elsewhere. */
+/** The Checkout Session a charge was made through (unexpanded), or null for one made elsewhere. */
 async function findSessionForCharge(
     charge: Stripe.Charge,
 ): Promise<Stripe.Checkout.Session | null> {
@@ -31,15 +37,11 @@ async function findSessionForCharge(
             : charge.payment_intent?.id
     if (!paymentIntentId) return null
 
-    // Only the id: `data.line_items.data.price.product` is five levels, past Stripe's cap,
-    // so `loadSession` re-reads it.
     const sessions = await stripeAPI.checkout.sessions.list({
         payment_intent: paymentIntentId,
         limit: 1,
     })
-
-    const id = sessions.data[0]?.id
-    return id ? await loadSession(id) : null
+    return sessions.data[0] ?? null
 }
 
 export const POST = (async ({ request }) => {
@@ -80,15 +82,14 @@ export const POST = (async ({ request }) => {
     // only runs once the signature above has been verified.
     try {
         switch (event.type) {
-            // Money taken, or an attempt refused. Both carry the payment method, billing
-            // details and shipping address, so nothing else about the customer is fetched.
-            // Delayed methods (e.g. BECS) only send `charge.succeeded` once the funds clear,
-            // so "thank you, it's paid" is never early. `charge.pending` needs no email.
-            case 'charge.succeeded':
-            case 'charge.failed': {
+            // Money taken. The charge carries the payment method, billing details and
+            // shipping address, so nothing else about the customer is fetched. Delayed
+            // methods (e.g. BECS) only send this once the funds clear, so "thank you,
+            // it's paid" is never early.
+            case 'charge.succeeded': {
                 const charge = event.data.object
-                const session = await findSessionForCharge(charge)
-                if (!session) {
+                const found = await findSessionForCharge(charge)
+                if (!found) {
                     // Not one of ours, or a charge created outside checkout.
                     console.warn(
                         '[stripe-webhook] no checkout session for charge',
@@ -96,10 +97,48 @@ export const POST = (async ({ request }) => {
                     )
                     break
                 }
+                const session = await loadSession(found.id)
                 await sendOrderEmail(
                     session,
-                    charge,
-                    event.type === 'charge.succeeded',
+                    resolveBilling(session, charge),
+                    true,
+                )
+                break
+            }
+
+            // A declined attempt. Not emailed: the payment form already says so, and
+            // the customer usually fixes the card and pays a moment later - a "Payment
+            // failed" email arriving beside the receipt read as if the order hadn't gone
+            // through. Whether they gave up is only known when the session expires, so
+            // the attempt is noted on the session for then: the server's key can't read
+            // charges back later.
+            case 'charge.failed': {
+                const charge = event.data.object
+                const session = await findSessionForCharge(charge)
+                if (!session || session.status !== 'open') break
+                await stripeAPI.checkout.sessions.update(session.id, {
+                    metadata: {
+                        [DECLINED_BILLING_KEY]: serializeBilling(
+                            resolveBilling(session, charge),
+                        ),
+                    },
+                })
+                break
+            }
+
+            // A session closed unpaid, 24 hours on. Most are abandoned carts: nothing was
+            // charged or promised, so nothing to say. One with a declined attempt noted on
+            // it is a customer who tried to pay and didn't get there - that's who the
+            // "Payment failed" email is for.
+            case 'checkout.session.expired': {
+                const billing = parseBilling(
+                    event.data.object.metadata?.[DECLINED_BILLING_KEY],
+                )
+                if (!billing) break
+                await sendOrderEmail(
+                    await loadSession(event.data.object.id),
+                    billing,
+                    false,
                 )
                 break
             }

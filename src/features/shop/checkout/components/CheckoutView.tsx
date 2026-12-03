@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import { useEffect, useRef } from 'react'
 import type { Product } from '@/types/shop'
 import { useCartTotals } from '@/features/shop/hooks/useCartTotals'
 import { checkoutStep } from '../state/checkoutStore'
@@ -18,6 +19,17 @@ const MINIMUM_CHARGE_CENTS = 50
 export default function CheckoutView({ products }: { products: Product[] }) {
     const step = useStore(checkoutStep)
     const subtotalCents = useCartTotals(products)
+
+    // Each step replaces the other in place, so the page stayed wherever the
+    // customer had scrolled to reach its button - the payment step opened at
+    // the bottom with its heading off-screen. Not on first render: that's
+    // the page load, and the browser owns that scroll.
+    const previousStep = useRef(step)
+    useEffect(() => {
+        if (previousStep.current === step) return
+        previousStep.current = step
+        window.scrollTo({ top: 0 })
+    }, [step])
 
     if (subtotalCents < MINIMUM_CHARGE_CENTS) {
         return (

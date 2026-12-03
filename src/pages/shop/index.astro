@@ -8,7 +8,11 @@ import { Image } from 'astro:assets'
 import Article from '@/components/article/Article'
 import ProductCard from '@/features/catalog/components/ProductCard'
 
-const products = await getAllProducts()
+// Add-ons are only sold alongside the products that offer them, so they have
+// no card of their own.
+const products = (await getAllProducts()).filter(
+    (product) => product.kind === 'product',
+)
 const images = import.meta.glob<{ default: ImageMetadata }>(
     'src/images/shop/products/*/thumbnail.jpg',
     { eager: true },
