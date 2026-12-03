@@ -1,9 +1,28 @@
 import { SummaryPrimaryAction } from '@/components/shop/summary/SummaryCard'
+import { formatShipDate } from '@/features/catalog/utils/formatShipDate'
 
-export default function CartSummaryFooter() {
+export default function CartSummaryFooter({
+    shipDate,
+    waits,
+}: {
+    /** When the order ships (`YYYY-MM`), or `null` if it has no pre-orders. */
+    shipDate: string | null
+    /** Whether in-stock items are being held back for the pre-orders. */
+    waits: boolean
+}) {
     return (
         <div className="mt-auto pt-6">
             <div className="flex flex-col gap-4">
+                {shipDate ? (
+                    // Beside the checkout button, so it's read before paying.
+                    // Plain text, larger than the notes below it, rather than a
+                    // box: the summary is already a card.
+                    <p className="mb-0 text-lg font-semibold leading-snug text-blue">
+                        {waits
+                            ? `Your order includes pre-orders, so everything will ship together in ${formatShipDate(shipDate)}.`
+                            : `Your order ships in ${formatShipDate(shipDate)}.`}
+                    </p>
+                ) : null}
                 <p className="mb-0 text-sm text-gray-600">
                     Shipping calculated at checkout.
                 </p>

@@ -2,6 +2,7 @@ import AddQuantity from '@/components/shop/purchase/AddQuantity'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faTrash } from '@fortawesome/free-solid-svg-icons'
 import { formatPrice } from '@/utils/formatPrice'
+import { formatStatus } from '@/features/catalog/utils/formatStatus'
 import type { Product } from '@/types/shop'
 import { twMerge } from 'tailwind-merge'
 
@@ -55,6 +56,11 @@ export default function CartItemRow({
                     <div className="flex min-w-0 flex-col items-start justify-between gap-2">
                         <div>
                             <p className="mb-0! text-lg">{item.name}</p>
+                            {item.status === 'preorder' ? (
+                                <p className="mb-0! text-sm font-semibold text-blue">
+                                    {formatStatus(item).text}
+                                </p>
+                            ) : null}
                             {description ? (
                                 <p className="mb-0! text-sm">{description}</p>
                             ) : null}

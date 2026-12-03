@@ -7,6 +7,7 @@ import { useCartEntries } from '../../hooks/useCartEntries'
 import { useCartTotals } from '../../hooks/useCartTotals'
 import type { Product } from '@/types/shop'
 import CartSummaryFooter from './CartSummaryFooter'
+import { orderShipDate } from '../utils/shipDate'
 
 export default function CartView({
     products,
@@ -60,7 +61,7 @@ export default function CartView({
                     onRemove={removeItem}
                 />
                 <CartItemsSection
-                    title="Preorder Now"
+                    title="Pre-orders"
                     items={preorderEntries}
                     imageSrcById={imageSrcById}
                     onInputChange={updateQuantity}
@@ -77,7 +78,16 @@ export default function CartView({
             <div className="w-full min-[1200px]:w-96 min-[1200px]:shrink-0">
                 <SummaryCard title="Order Summary" className="w-full">
                     <SummaryLineList lines={summaryLines} />
-                    <CartSummaryFooter />
+                    <CartSummaryFooter
+                        shipDate={orderShipDate(
+                            entries.map(({ product }) => product),
+                        )}
+                        // Anything not on pre-order, add-ons included, is
+                        // being held back for the pre-orders.
+                        waits={entries.some(
+                            ({ product }) => product.status !== 'preorder',
+                        )}
+                    />
                 </SummaryCard>
             </div>
         </div>
