@@ -65,11 +65,19 @@ export default function CartItemRow({
                                 <p className="mb-0! text-sm">{description}</p>
                             ) : null}
                         </div>
+                        {/* At 0 (an add-on not added yet) a line total would
+                            read "AU$0", so the headline is what one costs. */}
                         <p className="mb-0! text-3xl font-bold">
-                            {formatPrice(item.price * quantity)}
+                            {formatPrice(
+                                quantity === 0
+                                    ? item.price
+                                    : item.price * quantity,
+                            )}
                         </p>
                         <p className="mb-0! text-sm">
-                            {formatPrice(item.price)}/each
+                            {quantity === 0
+                                ? 'each'
+                                : `${formatPrice(item.price)}/each`}
                         </p>
                     </div>
 
