@@ -23,7 +23,7 @@ export function orderShipDate(
 export type OrderPreorder = {
     /** When the whole order ships, `YYYY-MM`. */
     shipDate: string
-    /** Whether anything in stock (add-ons included) is held back to ship with it. */
+    /** Whether an in-stock product is held back to ship with it. */
     waits: boolean
 }
 
@@ -32,12 +32,18 @@ export type OrderPreorder = {
  * `null` when it ships as usual.
  */
 export function orderPreorder(
-    products: Pick<Product, 'status' | 'shipDate'>[],
+    products: Pick<Product, 'status' | 'shipDate' | 'kind'>[],
 ): OrderPreorder | null {
     const shipDate = orderShipDate(products)
     if (!shipDate) return null
     return {
         shipDate,
-        waits: products.some(({ status }) => status !== 'preorder'),
+        // Add-ons don't count: one packs inside the robot it's bought for
+        // (`packagingType=inside`), so it travels with it either way - and
+        // telling a customer whose only "in stock" line is a pre-order's own
+        // Toolbox that "everything" is waiting read as something held back.
+        waits: products.some(
+            ({ status, kind }) => kind === 'product' && status !== 'preorder',
+        ),
     }
 }
