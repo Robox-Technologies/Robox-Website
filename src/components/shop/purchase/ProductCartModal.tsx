@@ -11,6 +11,7 @@ import { faShoppingCart } from '@fortawesome/free-solid-svg-icons'
 import type { Product } from '@/types/shop'
 import AddQuantity from './AddQuantity'
 import { formatPrice } from '@/utils/formatPrice'
+import { formatStatus } from '@/features/catalog/utils/formatStatus'
 import Button from '@/components/button'
 import type { ImageMetadata } from 'astro'
 import { addToCart } from '@/state/cartActions'
@@ -109,8 +110,18 @@ export default function ProductCartModal({
                 />
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                     <h3 className="mb-0! text-xl! font-semibold sm:text-2xl!">
-                        {product.name} (Qty: {quantity})
+                        {product.name}
                     </h3>
+                    {product.status === 'preorder' && (
+                        // Same wording and colour as the shop card and product
+                        // page, so it reads as the same promise everywhere.
+                        <p className="mb-0! text-blue text-base! font-semibold">
+                            {formatStatus(product).text}
+                        </p>
+                    )}
+                    <p className="mb-0! text-black text-base!">
+                        Qty: {quantity}
+                    </p>
                     <p className="mb-0! text-black text-xl! font-bold sm:text-2xl!">
                         {formatPrice(product.price)}/each
                     </p>
