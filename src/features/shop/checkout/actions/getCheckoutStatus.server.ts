@@ -1,4 +1,5 @@
-import { defineAction } from 'astro:actions'
+import { ActionError, defineAction } from 'astro:actions'
+import { Stripe } from 'stripe'
 import { z } from 'astro/zod'
 import { stripeAPI } from '@/utils/server/stripe/index.server'
 import { enforceRateLimit } from '@/utils/server/rateLimit.server'
@@ -7,6 +8,31 @@ import {
     CHECKOUT_OWNER_KEY,
     readCheckoutOwner,
 } from '@/utils/server/checkoutSession.server'
+
+/**
+ * The session, or a NOT_FOUND for an id Stripe doesn't know - a mistyped or
+ * truncated link, or one from the other mode - so the page can say so rather
+ * than retrying something that will never resolve. Anything else is ours and
+ * stays a 500.
+ */
+async function retrieveSession(sessionId: string) {
+    try {
+        return await stripeAPI.checkout.sessions.retrieve(sessionId, {
+            expand: ['payment_intent'],
+        })
+    } catch (error) {
+        if (
+            error instanceof Stripe.errors.StripeError &&
+            error.code === 'resource_missing'
+        ) {
+            throw new ActionError({
+                code: 'NOT_FOUND',
+                message: 'No order matches this link',
+            })
+        }
+        throw error
+    }
+}
 
 export type CheckoutOutcome = 'processing' | 'succeeded' | 'failed' | 'expired'
 
@@ -27,9 +53,7 @@ export const getCheckoutStatus = defineAction({
     async handler({ sessionId }, context) {
         enforceRateLimit(context, { name: 'getCheckoutStatus', max: 90 })
 
-        const session = await stripeAPI.checkout.sessions.retrieve(sessionId, {
-            expand: ['payment_intent'],
-        })
+        const session = await retrieveSession(sessionId)
 
         const owner = readCheckoutOwner(context)
         const isOwner =

@@ -99,6 +99,25 @@ const socials = [
                 </a>
             </div>
 
+            <div id="status-notfound" hidden>
+                <svg
+                    class="mx-auto mb-4 h-12 w-12 text-black"
+                    viewBox={alertIcon.viewBox}
+                    aria-hidden="true"
+                >
+                    <path d={alertIcon.d} fill="currentColor"></path>
+                </svg>
+                <h1>We couldn't find that order</h1>
+                <h2 class="status-body">
+                    This link doesn't match an order. If you've just paid, look
+                    out for your confirmation email, or email us at{' '}
+                    <a href="mailto:hello@robox.com.au" class="underline">hello@robox.com.au</a>.
+                </h2>
+                <a href="/shop" class="button-interactive cta-button">
+                    Back to shop
+                </a>
+            </div>
+
             <div id="status-success" hidden>
                 <h1>Thank you!</h1>
                 <h2 class="status-body">
@@ -201,6 +220,7 @@ const socials = [
         loading: document.getElementById('status-loading'),
         failure: document.getElementById('status-failure'),
         unknown: document.getElementById('status-unknown'),
+        notfound: document.getElementById('status-notfound'),
         success: document.getElementById('status-success'),
     }
 
@@ -245,7 +265,8 @@ const socials = [
     const sessionId = new URL(window.location.href).searchParams.get('session_id')
 
     if (!sessionId) {
-        showFailure('no checkout session id in the URL')
+        // Nothing to look up - not a failed payment.
+        show('notfound')
     } else {
         void (async () => {
             // The status is read on the server: the session id is not a secret,
@@ -258,6 +279,16 @@ const socials = [
                 // A failed lookup says nothing about the payment, so it never
                 // shows "Payment failed" or clears the cart - the order could
                 // be paid.
+                // The id itself is no good (unknown to Stripe, or malformed):
+                // retrying won't change that.
+                if (
+                    result.error?.code === 'NOT_FOUND' ||
+                    result.error?.code === 'BAD_REQUEST'
+                ) {
+                    show('notfound')
+                    return
+                }
+
                 if (result.error) {
                     lookupErrors++
                     if (lookupErrors >= MAX_LOOKUP_ERRORS) {
