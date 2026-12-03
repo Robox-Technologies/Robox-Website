@@ -11,7 +11,7 @@ import { SHIPPING_PRODUCT_MARKER } from '@/features/shop/checkout/utils/shipping
 import { readCombo, readPackaging } from './readPackaging.server'
 import {
     readAddonIds,
-    readBannerColor,
+    readBanner,
     readKind,
     readShipDate,
     withAddons,
@@ -103,6 +103,9 @@ async function readProduct(product: Stripe.Product): Promise<CatalogEntry> {
         throw new Error('missing weight metadata')
     }
 
+    const shipDate = readShipDate(product, status)
+    const banner = readBanner(product, shipDate)
+
     const catalogProduct: CatalogEntry['product'] = {
         // URL slug for the product page. Derived from the name rather than set
         // by hand so it cannot drift from what the catalog shows.
@@ -115,9 +118,9 @@ async function readProduct(product: Stripe.Product): Promise<CatalogEntry> {
         item_id: product.id,
         kind: readKind(product),
         status,
-        shipDate: readShipDate(product, status),
-        banner: await renderBanner(product.metadata.banner),
-        bannerColor: readBannerColor(product),
+        shipDate,
+        banner: await renderBanner(banner.markdown),
+        bannerColor: banner.color,
         ...priceDetails,
         weight: Number(weight),
         packaging: readPackaging(product.metadata, product.name, {

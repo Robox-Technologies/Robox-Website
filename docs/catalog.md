@@ -118,15 +118,22 @@ month it ships.
 - The cart, and both checkout steps: a notice of when the order ships.
 - The order status page and the receipt email.
 
-A product page `banner` isn't added automatically. Set one (with
-`bannerColor=blue`) if you want it, and remember it's hand-written: **it won't
-follow a change to `shipDate`.**
+The product page gets a blue banner, "**Pre-order:** ships in March 2027.",
+written from `shipDate`, so it moves when the date does. A hand-written
+`banner` replaces it.
+
+Once the month has passed, every one of these says "Shipping soon" / "ships
+soon" instead of naming a month that's gone, and the catalog logs
+`[catalog] … which has passed` (once per server). Push `shipDate` out, or set
+`status=available`. Product pages are built at deploy, so they only change
+with a redeploy.
 
 ### Mixed orders ship together
 
 An order ships as one shipment, so it waits for its **latest** pre-order.
-Anything in stock in the same order, add-ons included, is held back with it, and
-the cart and checkout say so before the customer pays.
+Any in-stock product in the same order is held back with it, and the cart and
+checkout say so before the customer pays. Add-ons don't count as held back:
+they pack inside the robot they're bought with.
 
 ### On the order
 
@@ -150,7 +157,8 @@ Orders already placed keep their `shipsBy`.
 ## `banner` and `bannerColor`
 
 An optional promo line shown above the product's name on its page, like the
-10-Pack's "Save 5%" or a pre-order notice.
+10-Pack's "Save 5%". A pre-order without one gets its ship-date banner (see
+Pre-orders).
 
 | Key           | Example                                        | Notes                                                                                                                                       |
 | ------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |

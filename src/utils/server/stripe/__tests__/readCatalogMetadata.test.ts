@@ -4,6 +4,7 @@ import type { Stripe } from 'stripe'
 import type { Product } from '@/types/shop'
 import {
     readAddonIds,
+    readBanner,
     readBannerColor,
     readKind,
     readShipDate,
@@ -340,3 +341,30 @@ describe('withAddons', () => {
     })
 })
 
+describe('readBanner', () => {
+    it('writes a blue banner for a pre-order from its shipDate', () => {
+        expect(readBanner(stripeProduct('Ro/Box V2'), '2099-03')).toEqual({
+            markdown: '**Pre-order:** ships in March 2099.',
+            color: 'blue',
+        })
+    })
+
+    it('keeps a hand-written banner and its colour', () => {
+        expect(
+            readBanner(
+                stripeProduct('Ro/Box V2', {
+                    banner: 'Save 5%',
+                    bannerColor: 'green',
+                }),
+                '2099-03',
+            ),
+        ).toEqual({ markdown: 'Save 5%', color: 'green' })
+    })
+
+    it('has no banner for a product with neither', () => {
+        expect(readBanner(stripeProduct('Ro/Box'), null)).toEqual({
+            markdown: undefined,
+            color: 'green',
+        })
+    })
+})

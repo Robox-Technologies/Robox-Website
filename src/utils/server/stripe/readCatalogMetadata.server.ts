@@ -1,5 +1,5 @@
 import type { Stripe } from 'stripe'
-import { isShipDate } from '@/features/catalog/utils/formatShipDate'
+import { isShipDate, shipsWhen } from '@/features/catalog/utils/formatShipDate'
 import type {
     BannerColor,
     Product,
@@ -131,6 +131,30 @@ export function readAddonIds(product: Stripe.Product): string[] {
         .map((id) => id.trim())
         .filter(Boolean)
     return [...new Set(ids)]
+}
+
+/**
+ * The product page banner, as markdown, and its colour.
+ *
+ * A hand-written `banner` wins, coloured by `bannerColor`. Without one, a
+ * pre-order gets a blue banner written from its `shipDate`, so moving the date
+ * moves the banner too - a hand-typed month was easy to leave behind.
+ */
+export function readBanner(
+    product: Stripe.Product,
+    shipDate: string | null,
+): { markdown: string | undefined; color: BannerColor } {
+    const written = product.metadata.banner?.trim()
+    if (written) {
+        return { markdown: written, color: readBannerColor(product) }
+    }
+    if (shipDate) {
+        return {
+            markdown: `**Pre-order:** ships ${shipsWhen(shipDate)}.`,
+            color: 'blue',
+        }
+    }
+    return { markdown: undefined, color: readBannerColor(product) }
 }
 
 /**
