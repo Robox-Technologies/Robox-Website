@@ -1,5 +1,5 @@
 import { twMerge } from 'tailwind-merge'
-import { formatShipDate } from '@/features/catalog/utils/formatShipDate'
+import { shipsWhen } from '@/features/catalog/utils/formatShipDate'
 import type { OrderPreorder } from '../utils/shipDate'
 
 /**
@@ -18,7 +18,7 @@ export default function PreorderNotice({
 }) {
     if (!preorder) return null
 
-    const month = formatShipDate(preorder.shipDate)
+    const when = shipsWhen(preorder.shipDate)
     return (
         <p
             className={twMerge(
@@ -27,8 +27,8 @@ export default function PreorderNotice({
             )}
         >
             {preorder.waits
-                ? `Your order includes pre-orders, so everything will ship together in ${month}.`
-                : `Your order ships in ${month}.`}
+                ? `Your order includes pre-orders, so everything will ship together ${when}.`
+                : `Your order ships ${when}.`}
         </p>
     )
 }

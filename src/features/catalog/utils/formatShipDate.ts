@@ -37,3 +37,27 @@ export function formatShipDate(shipDate: string): string {
     const [year, month] = shipDate.split('-')
     return `${MONTHS[Number(month) - 1]} ${year}`
 }
+
+/**
+ * Whether a ship date's month is behind us. Compared as strings, which works
+ * because both sides are zero-padded `YYYY-MM`; the month is UTC's, as the
+ * catalog's own check is.
+ */
+export function hasShipDatePassed(
+    shipDate: string,
+    now: Date = new Date(),
+): boolean {
+    return shipDate < now.toISOString().slice(0, 7)
+}
+
+/**
+ * The end of "it ships ...": `'in March 2027'`, or `'soon'` once that month
+ * has passed. A date that slipped by without anyone updating it is still a
+ * pre-order on its way, and naming a month already gone reads as a broken
+ * promise.
+ */
+export function shipsWhen(shipDate: string, now: Date = new Date()): string {
+    return hasShipDatePassed(shipDate, now)
+        ? 'soon'
+        : `in ${formatShipDate(shipDate)}`
+}

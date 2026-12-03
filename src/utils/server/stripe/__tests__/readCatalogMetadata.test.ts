@@ -168,6 +168,18 @@ describe('readShipDate', () => {
         )
     })
 
+    it('warns about the same problem only once per process', () => {
+        // A name no other test uses, as the once-only memory is module-wide.
+        const product = stripeProduct('Ro/Box Once', { shipDate: '2026-10' })
+        readShipDate(product, 'preorder', NOW)
+        readShipDate(product, 'preorder', NOW)
+        expect(
+            warnSpy.mock.calls.filter(([message]: unknown[]) =>
+                String(message).includes('Ro/Box Once'),
+            ),
+        ).toHaveLength(1)
+    })
+
     it('is null for a product that is not a preorder', () => {
         expect(
             readShipDate(stripeProduct('Ro/Box'), 'available', NOW),
@@ -327,3 +339,4 @@ describe('withAddons', () => {
         )
     })
 })
+

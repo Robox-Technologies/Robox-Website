@@ -56,7 +56,7 @@ export async function sendOrderEmail(
     const receipt = {
         ...shared,
         address: orderData.address,
-        shipMonth: orderData.shipMonth,
+        shipsWhen: orderData.shipsWhen,
     }
 
     const element = success ? ReceiptEmail(receipt) : PaymentFailedEmail(shared)

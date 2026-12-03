@@ -122,7 +122,7 @@ const socials = [
                 <h1>Thank you!</h1>
                 <h2 class="status-body">
                     Thank you for your purchase! <span id="status-right-away">We'll get started on your order
-                    right away.</span> <span id="status-preorder-sentence" hidden>Your order includes pre-orders, so it will ship in <strong id="status-ship-month"></strong>.</span> <span id="status-email-sentence" hidden>You will receive a confirmation email shortly at <strong id="status-email"></strong>.</span>
+                    right away.</span> <span id="status-preorder-sentence" hidden>Your order includes pre-orders, so it will ship <strong id="status-ship-month"></strong>.</span> <span id="status-email-sentence" hidden>You will receive a confirmation email shortly at <strong id="status-email"></strong>.</span>
                 </h2>
 
                 <div>
@@ -205,7 +205,7 @@ const socials = [
 <script>
     import { actions } from 'astro:actions'
     import { clearCart } from '@/state/cartActions'
-    import { formatShipDate } from '@/features/catalog/utils/formatShipDate'
+    import { shipsWhen } from '@/features/catalog/utils/formatShipDate'
 
     const POLL_INTERVAL_MS = 1000
     /** Stop re-polling a still-processing order after a minute. */
@@ -242,7 +242,7 @@ const socials = [
         const preorder = document.getElementById('status-preorder-sentence')
         const month = document.getElementById('status-ship-month')
         if (shipsBy && rightAway && preorder && month) {
-            month.textContent = formatShipDate(shipsBy)
+            month.textContent = shipsWhen(shipsBy)
             rightAway.hidden = true
             preorder.hidden = false
         }

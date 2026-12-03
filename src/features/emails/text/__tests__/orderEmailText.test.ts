@@ -16,7 +16,7 @@ const ORDER: OrderEmailTextData = {
 describe('buildReceiptText', () => {
     it('says when a pre-order ships', () => {
         expect(
-            buildReceiptText({ ...ORDER, shipMonth: 'March 2027' }),
+            buildReceiptText({ ...ORDER, shipsWhen: 'in March 2027' }),
         ).toContain(
             'Thank you for your purchase! Your order includes pre-orders, so it will ship in March 2027. Please see your order details below.',
         )

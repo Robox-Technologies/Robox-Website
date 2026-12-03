@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatShipDate, isShipDate } from '../formatShipDate'
+import {
+    formatShipDate,
+    hasShipDatePassed,
+    isShipDate,
+    shipsWhen,
+} from '../formatShipDate'
 import { formatStatus } from '../formatStatus'
 
 describe('formatShipDate', () => {
@@ -27,10 +32,39 @@ describe('isShipDate', () => {
     )
 })
 
+const NOW = new Date('2026-12-15T00:00:00Z')
+
+describe('hasShipDatePassed', () => {
+    it('is false for this month and later', () => {
+        expect(hasShipDatePassed('2026-12', NOW)).toBe(false)
+        expect(hasShipDatePassed('2027-03', NOW)).toBe(false)
+    })
+
+    it('is true for an earlier month', () => {
+        expect(hasShipDatePassed('2026-11', NOW)).toBe(true)
+    })
+})
+
+describe('shipsWhen', () => {
+    it('names a month still to come', () => {
+        expect(shipsWhen('2027-03', NOW)).toBe('in March 2027')
+    })
+
+    it('says soon once the month has passed', () => {
+        expect(shipsWhen('2026-11', NOW)).toBe('soon')
+    })
+})
+
 describe('formatStatus', () => {
+    it('says shipping soon once the month has passed', () => {
+        expect(
+            formatStatus({ status: 'preorder', shipDate: '2026-11' }, NOW).text,
+        ).toBe('Pre-order · Shipping soon')
+    })
+
     it('labels a pre-order with the month it ships', () => {
         expect(
-            formatStatus({ status: 'preorder', shipDate: '2027-03' }).text,
+            formatStatus({ status: 'preorder', shipDate: '2027-03' }, NOW).text,
         ).toBe('Pre-order · Ships March 2027')
     })
 

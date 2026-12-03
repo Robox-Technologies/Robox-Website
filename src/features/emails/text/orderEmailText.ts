@@ -1,4 +1,4 @@
-import type { OrderItem } from '@/features/emails/components/OrderSummary';
+import type { OrderItem } from '@/features/emails/components/OrderSummary'
 
 /**
  * Plain-text bodies for the transactional emails.
@@ -16,25 +16,25 @@ import type { OrderItem } from '@/features/emails/components/OrderSummary';
  */
 
 export interface OrderEmailTextData {
-    name: string;
+    name: string
     /** Pre-formatted date string, e.g. "23 June 2026" */
-    date: string;
-    orderId: string;
-    items: OrderItem[];
+    date: string
+    orderId: string
+    items: OrderItem[]
     /** Pre-formatted shipping cost string, e.g. "AU$9.95" */
-    shipping: string;
+    shipping: string
     /** Service the order ships by, e.g. "Express shipping". */
-    shippingMethod?: string;
+    shippingMethod?: string
     /** Pre-formatted discount amount, or undefined when none applies. */
-    discount?: string;
+    discount?: string
     /** Pre-formatted grand total string. */
-    total: string;
+    total: string
     /** Newline-separated shipping address. */
-    address: string;
+    address: string
     /** Newline-separated payment-method details. */
-    billing: string;
+    billing: string
     /** The month a pre-order ships, e.g. "March 2027"; receipt only. */
-    shipMonth?: string;
+    shipsWhen?: string
 }
 
 /** partials/signature.txt */
@@ -50,15 +50,15 @@ Australia
 
 ABN 89 684 550 249
 hello@robox.com.au
-+61 422 987 506`;
++61 422 987 506`
 
 /** partials/summary.txt */
 function buildSummary(data: OrderEmailTextData): string {
     const items = data.items
         .map((item) => `${item.name} × ${item.quantity}: ${item.subtotal}`)
-        .join('\n');
+        .join('\n')
 
-    const discount = data.discount ? `\nDiscount: (${data.discount})` : '';
+    const discount = data.discount ? `\nDiscount: (${data.discount})` : ''
 
     return `Order ID: ${data.orderId}
 Date: ${data.date}
@@ -67,14 +67,14 @@ ${items}
 ===================
 ${data.shippingMethod ?? 'Shipping'}: ${data.shipping}${discount}
 ===================
-Total: ${data.total}`;
+Total: ${data.total}`
 }
 
 /** success.txt */
 export function buildReceiptText(data: OrderEmailTextData): string {
     return `Dear ${data.name},
 
-Thank you for your purchase!${data.shipMonth ? ` Your order includes pre-orders, so it will ship in ${data.shipMonth}.` : ''} Please see your order details below.
+Thank you for your purchase!${data.shipsWhen ? ` Your order includes pre-orders, so it will ship ${data.shipsWhen}.` : ''} Please see your order details below.
 
 
 ${buildSummary(data)}
@@ -89,7 +89,7 @@ ${data.billing}
 If you have any questions about this receipt, simply reply to this email or reach out to us at hello@robox.com.au for help.
 
 
-${SIGNATURE}`;
+${SIGNATURE}`
 }
 
 /** failure.txt */
@@ -110,5 +110,5 @@ Please check your payment details and try again.
 If you believe this is a mistake, please contact us at hello@robox.com.au for assistance.
 
 
-${SIGNATURE}`;
+${SIGNATURE}`
 }

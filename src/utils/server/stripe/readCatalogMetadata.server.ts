@@ -96,8 +96,9 @@ export function readShipDate(
         )
     }
 
-    // Still shown - the date is a promise already made - but a past month on a
-    // live pre-order means someone forgot to push the date or flip the status.
+    // Kept - customers read it as "shipping soon" once it has passed (see
+    // `shipsWhen`) - but a past month on a live pre-order means someone forgot
+    // to push the date or flip the status.
     // Compared as strings, which works because both are zero-padded YYYY-MM.
     const currentMonth = now.toISOString().slice(0, 7)
     if (raw < currentMonth) {
@@ -132,7 +133,16 @@ export function readAddonIds(product: Stripe.Product): string[] {
     return [...new Set(ids)]
 }
 
+/**
+ * Each message once per server process. The catalog is re-read on a 60 s
+ * cache, so a standing problem (a passed shipDate, say) otherwise re-logged
+ * every minute and buried everything else in the log.
+ */
+const warned = new Set<string>()
+
 function warn(message: string) {
+    if (warned.has(message)) return
+    warned.add(message)
     console.warn(`[catalog] ${message}`)
 }
 

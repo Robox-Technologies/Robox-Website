@@ -7,7 +7,7 @@ import Article from '@/components/article/Article'
 import Carousel from '@/features/catalog/components/Carousel'
 import ProductCartModal from '@/components/shop/purchase/ProductCartModal'
 import { formatStatus } from '@/features/catalog/utils/formatStatus'
-import { formatShipDate } from '@/features/catalog/utils/formatShipDate'
+import { shipsWhen } from '@/features/catalog/utils/formatShipDate'
 import { formatPrice } from '@/utils/formatPrice'
 import { toDescription } from '@/data/seo'
 
@@ -160,8 +160,8 @@ const metaDescription = toDescription(
                         product.shipDate && (
                             <p class="text-base text-gray-600 my-0">
                                 This is a pre-order: you'll be charged at
-                                checkout, and it ships in{' '}
-                                {formatShipDate(product.shipDate)}.
+                                checkout, and it ships{' '}
+                                {shipsWhen(product.shipDate)}.
                             </p>
                         )
                     }

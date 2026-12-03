@@ -3,10 +3,7 @@ import type { Stripe } from 'stripe'
 import type { OrderItem } from '@/features/emails/components/OrderSummary'
 import { resolveBilling } from '@/utils/server/stripe/resolveBilling.server'
 import { formatMoney } from '@/utils/formatPrice'
-import {
-    formatShipDate,
-    isShipDate,
-} from '@/features/catalog/utils/formatShipDate'
+import { shipsWhen, isShipDate } from '@/features/catalog/utils/formatShipDate'
 import { SHIPPING_PRODUCT_MARKER } from '@/features/shop/checkout/utils/shippingLineItem'
 
 export interface EmailOrderData {
@@ -21,8 +18,8 @@ export interface EmailOrderData {
     total: string
     address: string
     billing: string
-    /** The month a pre-order ships, e.g. "March 2027", or undefined. */
-    shipMonth?: string
+    /** When a pre-order ships, "in March 2027" or "soon"; undefined otherwise. */
+    shipsWhen?: string
 }
 
 /**
@@ -113,7 +110,7 @@ export async function buildEmailOrderData(
     // or had its date moved still reads as the customer was told. The intent
     // first, as with the shipping service, then the session.
     const shipsBy = intent?.metadata?.shipsBy ?? session.metadata?.shipsBy
-    const shipMonth = isShipDate(shipsBy) ? formatShipDate(shipsBy) : undefined
+    const shipsWhenText = isShipDate(shipsBy) ? shipsWhen(shipsBy) : undefined
 
     return {
         to: session.customer_details?.email ?? '',
@@ -137,6 +134,6 @@ export async function buildEmailOrderData(
         total: money(session.amount_total ?? 0),
         address,
         billing,
-        shipMonth,
+        shipsWhen: shipsWhenText,
     }
 }
