@@ -13,16 +13,7 @@ export default function CartSummaryFooter({
     return (
         <div className="mt-auto pt-6">
             <div className="flex flex-col gap-4">
-                {shipDate ? (
-                    // Beside the checkout button, so it's read before paying.
-                    // Plain text, larger than the notes below it, rather than a
-                    // box: the summary is already a card.
-                    <p className="mb-0 text-lg font-semibold leading-snug text-blue">
-                        {waits
-                            ? `Your order includes pre-orders, so everything will ship together in ${formatShipDate(shipDate)}.`
-                            : `Your order ships in ${formatShipDate(shipDate)}.`}
-                    </p>
-                ) : null}
+                
                 <p className="mb-0 text-sm text-gray-600">
                     Shipping calculated at checkout.
                 </p>
@@ -42,6 +33,16 @@ export default function CartSummaryFooter({
                     </a>{' '}
                     for invoicing.
                 </p>
+                {shipDate ? (
+                    // Beside the checkout button, so it's read before paying.
+                    // Plain text, larger than the notes below it, rather than a
+                    // box: the summary is already a card.
+                    <p className="mb-0 text-lg font-semibold leading-snug text-blue">
+                        {waits
+                            ? `Your order includes pre-orders, so everything will ship together in ${formatShipDate(shipDate)}.`
+                            : `Your order ships in ${formatShipDate(shipDate)}.`}
+                    </p>
+                ) : null}
                 <SummaryPrimaryAction href="/shop/checkout">
                     Proceed to Checkout
                 </SummaryPrimaryAction>
