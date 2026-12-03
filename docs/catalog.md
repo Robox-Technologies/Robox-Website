@@ -1,12 +1,14 @@
-# Catalog metadata: kinds and add-ons
+# Catalog metadata: kinds, add-ons and pre-orders
 
 The shop's products are defined in Stripe. This covers the metadata that
-decides **what a product is** and **which add-ons it offers**. For weight,
-packaging and bundles (`combo`), see [packaging.md](packaging.md).
+decides **what a product is**, **which add-ons it offers** and **when a
+pre-order ships**. For weight, packaging and bundles (`combo`), see
+[packaging.md](packaging.md).
 
 - Code: [`src/utils/server/stripe/readCatalogMetadata.server.ts`](../src/utils/server/stripe/readCatalogMetadata.server.ts)
 - Add-on rules: [`src/features/shop/cart/utils/addons.ts`](../src/features/shop/cart/utils/addons.ts)
-- Tests: [`readCatalogMetadata.test.ts`](../src/utils/server/stripe/__tests__/readCatalogMetadata.test.ts), [`addons.test.ts`](../src/features/shop/cart/utils/__tests__/addons.test.ts)
+- Pre-order dates: [`src/features/catalog/utils/formatShipDate.ts`](../src/features/catalog/utils/formatShipDate.ts), [`src/features/shop/cart/utils/shipDate.ts`](../src/features/shop/cart/utils/shipDate.ts)
+- Tests: [`readCatalogMetadata.test.ts`](../src/utils/server/stripe/__tests__/readCatalogMetadata.test.ts), [`addons.test.ts`](../src/features/shop/cart/utils/__tests__/addons.test.ts), [`shipDate.test.ts`](../src/features/shop/cart/utils/__tests__/shipDate.test.ts)
 
 Set these in **Stripe Dashboard → Products → Metadata**, in **both test and
 live mode**, because metadata isn't copied between them.
@@ -87,6 +89,64 @@ isn't offered, and the server logs a `[catalog]` warning naming what to fix:
 
 ---
 
+## Pre-orders: `status=preorder` and `shipDate`
+
+A pre-order is bought like any other product and **charged in full at
+checkout**. Everywhere it appears, the customer is told it's a pre-order and the
+month it ships.
+
+| Key        | Example    | Notes                                                                                            |
+| ---------- | ---------- | ------------------------------------------------------------------------------------------------ |
+| `status`   | `preorder` | See [packaging.md](packaging.md) for the other values.                                           |
+| `shipDate` | `2027-03`  | `YYYY-MM`. **Required** with `status=preorder`. Shown as "Ships March 2027". A month, not a day. |
+
+### What's checked
+
+| Mistake                                         | Result                                                                                    |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `status=preorder` with no `shipDate`            | Product is **left off the shop**: `[catalog] skipping product … has no shipDate metadata` |
+| A malformed `shipDate` (`2027-3`, `March 2027`) | Product is **left off the shop**: `[catalog] skipping product … Invalid shipDate`         |
+| A `shipDate` month that has passed              | Still shown, but warns `… which has passed - update shipDate or set status=available`     |
+| `shipDate` on a product that isn't a pre-order  | Ignored, with a warning. Safe to leave set while switching a product back and forth.      |
+
+### Where the customer sees it
+
+- Shop and homepage cards, and the product page: "Pre-order · Ships March 2027".
+- Product page: the button says "Pre-order", with a note under it that they're
+  charged at checkout.
+- The "Added to Cart" dialog and each cart row.
+- The cart, and both checkout steps: a notice of when the order ships.
+- The order status page and the receipt email.
+
+A product page `banner` isn't added automatically. Set one (with
+`bannerColor=blue`) if you want it, and remember it's hand-written: **it won't
+follow a change to `shipDate`.**
+
+### Mixed orders ship together
+
+An order ships as one shipment, so it waits for its **latest** pre-order.
+Anything in stock in the same order, add-ons included, is held back with it, and
+the cart and checkout say so before the customer pays.
+
+### On the order
+
+Checkout records the order's ship month on the Checkout Session **and** the
+PaymentIntent as `shipsBy` (e.g. `2027-03`), and marks pre-order lines in
+`productSummary` (`Ro/Box V2 x 1 (pre-order, ships 2027-03)`). **An order with
+`shipsBy` is not to be posted until then.**
+
+It's a snapshot: moving a product's `shipDate` later doesn't change orders
+already placed. Their receipts and `shipsBy` keep the month the customer was
+told. To find who to contact about a slipped date, search payments in the
+dashboard by `shipsBy`.
+
+### Going from pre-order to available
+
+Set `status=available` (the leftover `shipDate` only warns), then redeploy.
+Orders already placed keep their `shipsBy`.
+
+---
+
 ## `banner` and `bannerColor`
 
 An optional promo line shown above the product's name on its page, like the
@@ -107,7 +167,9 @@ so a metadata change doesn't appear on them until the site is redeployed.
 Checkout, however, reads the live catalog (cached for a minute). Until the
 redeploy, the two can disagree. For example, removing an `addons` link makes
 checkout refuse a Toolbox the built pages still offer. **Redeploy straight
-after any change to `kind` or `addons`.**
+after any change to `kind`, `addons`, `status` or `shipDate`.** Until then a
+pre-order's cards and product page show the old date, while checkout records the
+new one on the order.
 
 ### Adding a new add-on
 
