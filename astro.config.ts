@@ -12,6 +12,7 @@ import { promises as fs } from 'fs'
 import mdx from '@astrojs/mdx'
 import sitemap from '@astrojs/sitemap'
 import RoboxSectionize from './astro/integrations/markdown/roboxSectionize'
+import { reloadFeatureActions } from './astro/vite/reloadFeatureActions'
 import { isNoindex, PRODUCTION_ORIGIN } from './src/data/seo'
 
 export default defineConfig({
@@ -92,7 +93,7 @@ export default defineConfig({
         ],
     },
     vite: {
-        plugins: [tailwindcss(), svgr()],
+        plugins: [tailwindcss(), svgr(), reloadFeatureActions()],
         // server: {
         //     host: true,
         //     allowedHosts: [
