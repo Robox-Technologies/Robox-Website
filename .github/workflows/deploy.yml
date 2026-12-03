@@ -86,6 +86,10 @@ jobs:
     deploy:
         name: Deploy ${{ github.ref_name }}
         needs: build
+        # Off until the Tailscale OAuth client exists: set the variable TS_DEPLOY=true (repo or
+        # environment) to turn it on. Until then the release is the `release` artifact of the
+        # build job, shipped by hand over Tailscale with the same robox-activate step.
+        if: vars.TS_DEPLOY == 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'development') && 'development' || 'production' }}
