@@ -125,8 +125,17 @@ export function StripePaymentForm({ error }: { error?: string | null }) {
             >
                 {shipping && (
                     <p className="mb-0 text-base text-gray-700">
-                        Delivering to {shipping.name}, {shipping.address.line1},{' '}
-                        {shipping.address.city} {shipping.address.postal_code}
+                        {/* Line 2 first, as Australian addresses are written:
+                            "Unit 2, 1 Test Street". */}
+                        Delivering to{' '}
+                        {[
+                            shipping.name,
+                            shipping.address.line2,
+                            shipping.address.line1,
+                            `${shipping.address.city ?? ''} ${shipping.address.postal_code ?? ''}`.trim(),
+                        ]
+                            .filter(Boolean)
+                            .join(', ')}
                         {' — '}
                         <button
                             type="button"
