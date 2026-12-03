@@ -18,6 +18,10 @@ function loadSession(id: string): Promise<Stripe.Checkout.Session> {
     return stripeAPI.checkout.sessions.retrieve(id, {
         expand: [
             'line_items',
+            // The receipt tells postage from the order's items by a marker on
+            // the line's product, so the product has to come back whole, not
+            // as an id. Four levels, which is Stripe's limit on a retrieve.
+            'line_items.data.price.product',
             'payment_intent',
             'payment_intent.payment_method',
         ],
