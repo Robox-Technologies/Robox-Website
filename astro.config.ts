@@ -84,14 +84,18 @@ export default defineConfig({
         staticHeaders: true,
     }),
     security: {
+        // `protocol` is written without the colon ('https', not 'https:'): with
+        // the colon nothing matches, Astro distrusts the Host header behind
+        // Caddy, and every URL built from `context.url` (Stripe's return_url)
+        // comes out as http://localhost:3000.
         allowedDomains: [
             {
                 hostname: 'dev.robox.com.au',
-                protocol: 'https:',
+                protocol: 'https',
             },
             {
                 hostname: 'robox.com.au',
-                protocol: 'https:',
+                protocol: 'https',
             },
         ],
     },
