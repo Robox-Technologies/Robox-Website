@@ -29,25 +29,23 @@ function loadSession(id: string): Promise<Stripe.Checkout.Session> {
 }
 
 /**
- * A failed card payment never completes its session, so there is no
- * `checkout.session.*` event for it — the failure notice still has to hang off
- * `payment_intent.payment_failed`. The session exists regardless, so find it and
- * build the email from the same shape the success path uses.
+ * Whether the customer tried to pay for this session and was declined.
+ *
+ * Read off the intent's charges rather than its `last_payment_error`: expiring
+ * the session cancels the intent, and Stripe clears that error as it does, so
+ * by the time `checkout.session.expired` arrives it is always empty. The
+ * failed charge stays.
  */
-async function findSessionForIntent(
-    paymentIntentId: string,
-): Promise<Stripe.Checkout.Session | null> {
-    // Only the id is taken from the list, because the expansions the emails
-    // need are a level too deep for a list call - Stripe caps expansion at four
-    // levels, and `data.line_items.data.price.product` is five. Re-reading the
-    // session through `loadSession` gets the same shape the success path uses.
-    const sessions = await stripeAPI.checkout.sessions.list({
-        payment_intent: paymentIntentId,
+async function hadDeclinedPayment(
+    session: Stripe.Checkout.Session,
+): Promise<boolean> {
+    const intent = session.payment_intent
+    if (!intent) return false
+    const charges = await stripeAPI.charges.list({
+        payment_intent: typeof intent === 'string' ? intent : intent.id,
         limit: 1,
     })
-
-    const id = sessions.data[0]?.id
-    return id ? await loadSession(id) : null
+    return charges.data.some((charge) => charge.status === 'failed')
 }
 
 export const POST = (async ({ request }) => {
@@ -114,24 +112,25 @@ export const POST = (async ({ request }) => {
                 break
             }
 
-            case 'payment_intent.payment_failed': {
-                const session = await findSessionForIntent(event.data.object.id)
-                if (!session) {
-                    // Not one of ours, or an intent created outside checkout.
-                    console.warn(
-                        '[stripe-webhook] no session for failed intent',
-                        event.data.object.id,
-                    )
-                    break
+            // A declined card. Not emailed: the payment form already says so,
+            // and the customer usually fixes the card and pays a moment
+            // later - a "Payment failed" email arriving beside the receipt
+            // read as if the order hadn't gone through. Whether they gave up
+            // is only known when the session expires, below.
+            case 'payment_intent.payment_failed':
+                break
+
+            // A session closed unpaid, 24 hours on. Most are abandoned carts:
+            // nothing was charged or promised, so nothing to say. One with a
+            // declined payment on it is a customer who tried to pay and
+            // didn't get there - that's who the "Payment failed" email is for.
+            case 'checkout.session.expired': {
+                const session = await loadSession(event.data.object.id)
+                if (await hadDeclinedPayment(session)) {
+                    await sendOrderEmail(session, false)
                 }
-                await sendOrderEmail(session, false)
                 break
             }
-
-            // An abandoned cart, 24 hours on. Nothing was charged and nothing
-            // was promised, so there is nothing to tell the customer.
-            case 'checkout.session.expired':
-                break
         }
     } catch (error) {
         console.error('[stripe-webhook] error processing email:', error)
