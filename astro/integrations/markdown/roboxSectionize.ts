@@ -1,8 +1,12 @@
 import type { Plugin } from 'unified'
 import type { Root, RootContent, Parent } from 'mdast'
+import { isCmsArticle } from './roboxResources'
 
 const plugin: Plugin<[], Root> = () => {
-    return transform
+    // CMS articles are a single reading column, not the site's two-column articles.
+    return (tree, file) => {
+        if (!isCmsArticle(file)) transform(tree)
+    }
 }
 
 function transform(tree: Root): void {

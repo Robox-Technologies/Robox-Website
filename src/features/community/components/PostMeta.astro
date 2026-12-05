@@ -1,0 +1,53 @@
+---
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faChalkboardUser, faClock } from '@fortawesome/free-solid-svg-icons'
+import { formatPostedAt } from '../utils/postLinks'
+
+interface Props {
+    author?: string
+    organisation?: string
+    postedAt: Date
+    class?: string
+}
+
+const { author, organisation, postedAt, class: className } = Astro.props
+---
+
+<dl class:list={['post-meta flex flex-col gap-2 text-xs leading-[140%] text-tone3', className]}>
+    {
+        (author || organisation) && (
+            <div class="flex gap-2">
+                <dt class="sr-only">Posted by</dt>
+                <FontAwesomeIcon icon={faChalkboardUser} className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red" aria-hidden="true" />
+                <dd>
+                    {author && (
+                        <>
+                            <span aria-hidden="true">Posted by </span>
+                            <span class="post-meta-author font-bold">{author}</span>
+                        </>
+                    )}
+                    {organisation && <span class="post-meta-org block">{organisation}</span>}
+                </dd>
+            </div>
+        )
+    }
+    <div class="flex items-center gap-2">
+        <dt class="sr-only">Posted on</dt>
+        <FontAwesomeIcon icon={faClock} className="h-3.5 w-3.5 shrink-0 text-red" aria-hidden="true" />
+        <dd>
+            <span aria-hidden="true">Posted on </span>
+            <time datetime={postedAt.toISOString()} class="text-black">{formatPostedAt(postedAt)}</time>
+        </dd>
+    </div>
+</dl>
+
+<style>
+    /* Base layer darkens spans; #1a6fa3 clears 4.5:1 on white. */
+    .post-meta-author,
+    .post-meta-org {
+        color: #1a6fa3;
+    }
+    .post-meta :global(span[aria-hidden]) {
+        color: inherit;
+    }
+</style>

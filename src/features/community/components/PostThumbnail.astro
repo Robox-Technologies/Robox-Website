@@ -1,0 +1,14 @@
+---
+import type { Thumbnail } from '../types/communityPost'
+
+interface Props {
+    thumbnail: Thumbnail
+    alt?: string
+    class?: string
+    loading?: 'lazy' | 'eager'
+}
+
+const { thumbnail, alt = '', class: className, loading = 'lazy' } = Astro.props
+---
+
+<img src={thumbnail.src} width={thumbnail.width} height={thumbnail.height} alt={alt} loading={loading} decoding="async" class={className} />
