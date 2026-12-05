@@ -80,7 +80,19 @@ const ACCENTS: Accent[] = ['red', 'yellow', 'green', 'blue']
 export const SHORT_LINK_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 async function load(): Promise<CmsResources> {
-    const snapshot = await getTree('/resources')
+    let snapshot: Awaited<ReturnType<typeof getTree>>
+    try {
+        snapshot = await getTree('/resources')
+    } catch (error) {
+        // Nothing published yet is an empty section, not an outage (as for /community).
+        if (error instanceof ApiError && error.status === 404) {
+            console.warn(
+                '[resources] Andesine has no published /resources collection, so there are no resources.',
+            )
+            return EMPTY
+        }
+        throw error
+    }
     // Every later read pins the tree's published snapshot, so all of it comes from one publish.
     // Andesine takes a channel or a snapshot, not both.
     const at = { snapshotID: snapshot.snapshotID }
