@@ -1,0 +1,49 @@
+---
+import StandardLayout from '@/layouts/StandardLayout.astro'
+import { findPage } from '../categories'
+import ArticleBand from './ArticleBand.astro'
+import ResourceSidebar from './ResourceSidebar.astro'
+import PrevNextLinks from './PrevNextLinks.astro'
+import '../styles/codeAndCallouts.css'
+import '@/styles/cmsProse.css'
+
+interface Props {
+    /** `<category>/<name>`, matching the article's URL. */
+    slug: string
+    description?: string
+}
+
+const { slug, description } = Astro.props
+const { categories, page, prev, next } = await findPage(slug)
+---
+
+<StandardLayout title={`${page.title} · Resources`} description={description ?? page.blurb}>
+    <ArticleBand title={page.title} category={page.category} />
+
+    <div class="resource-shell mx-auto flex w-full max-w-7xl gap-12 px-8 py-12 md:px-16">
+        <ResourceSidebar categories={categories} currentSlug={slug} currentCategory={page.category.id} />
+
+        <div class="min-w-0 flex-1">
+            <p class="mb-10 text-xl leading-[150%]">{page.blurb}</p>
+            <div class="cms-prose max-w-195">
+                <slot />
+            </div>
+            <PrevNextLinks prev={prev} next={next} />
+        </div>
+    </div>
+</StandardLayout>
+
+<style>
+    @media (max-width: 1000px) {
+        .resource-shell {
+            flex-direction: column;
+            gap: 0;
+            padding: 32px;
+        }
+    }
+
+</style>
+
+<script>
+    import '../copyCode'
+</script>

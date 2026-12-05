@@ -1,0 +1,21 @@
+---
+import type { GetStaticPaths } from 'astro'
+import { getCollection, render } from 'astro:content'
+import CommunityArticleLayout from '@/features/community/components/CommunityArticleLayout.astro'
+import { toCommunityPost } from '@/features/community/api/communityPosts'
+
+// Only articles get a page; file and URL posts link straight to their target.
+export const getStaticPaths = (async () => {
+    const entries = await getCollection('community', ({ data }) => data.kind === 'article')
+    return entries.map((entry) => ({ params: { slug: entry.id }, props: { entry } }))
+}) satisfies GetStaticPaths
+
+const { entry } = Astro.props
+const post = toCommunityPost(entry)
+if (post.kind !== 'article') throw new Error(`Community post ${entry.id} is not an article`)
+const { Content } = await render(entry)
+---
+
+<CommunityArticleLayout post={post}>
+    <Content />
+</CommunityArticleLayout>

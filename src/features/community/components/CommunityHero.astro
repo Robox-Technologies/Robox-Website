@@ -1,0 +1,38 @@
+---
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faCode, faGraduationCap, faLightbulb } from '@fortawesome/free-solid-svg-icons'
+import eyes from '@/images/goobers/eyes.svg'
+
+interface Props {
+    title: string
+    email?: string
+}
+
+const { title, email = 'hello@robox.com.au' } = Astro.props
+---
+
+<section class="community-hero relative isolate overflow-hidden bg-red">
+    <div class="relative z-10 flex max-w-240 flex-col gap-6 px-8 pt-12 pb-20 md:px-12 md:pt-14 md:pb-24">
+        <h1 class="text-4xl text-white md:text-5xl">{title}</h1>
+        <p class="text-xl leading-[150%] text-white md:text-2xl">
+            Have a project or story to share? Reach out at <a href={`mailto:${email}`} class="text-white underline underline-offset-4">{email}</a> — we'd love to showcase your work on this page!
+        </p>
+    </div>
+
+    {/* Font Awesome's unlayered CSS beats h-/w- utilities, so icons are sized with font-size. */}
+    <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 w-[38%] max-[1000px]:hidden">
+        <FontAwesomeIcon icon={faCode} className="absolute top-10 left-[12%] text-6xl rotate-[-10deg] text-white/25" />
+        <FontAwesomeIcon icon={faGraduationCap} className="absolute top-12 left-[48%] text-5xl rotate-12 text-white/25" />
+        <FontAwesomeIcon icon={faLightbulb} className="absolute top-10 right-10 text-6xl rotate-[20deg] text-white/25" />
+        <img src={eyes.src} alt="" class="eyes absolute right-[12%] bottom-28 w-48.75" />
+    </div>
+
+    {/* The page background cutting in along the bottom edge. */}
+    <div aria-hidden="true" class="community-hero-wedge absolute inset-x-0 bottom-0 h-16 bg-primary md:h-24"></div>
+</section>
+
+<style>
+    .community-hero-wedge {
+        clip-path: polygon(100% 0, 100% 100%, 65% 100%);
+    }
+</style>

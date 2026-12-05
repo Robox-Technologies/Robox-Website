@@ -1,0 +1,82 @@
+/* Article body styles for CMS content (resource articles, community posts). */
+/* In the base layer so utilities on components placed inside an article still win. */
+@layer base {
+    .cms-prose > h2 {
+        margin: 48px 0 16px;
+        font-size: 30px;
+        font-weight: 800;
+    }
+    .cms-prose h2:first-child {
+        margin-top: 0;
+    }
+    .cms-prose > h3 {
+        margin: 32px 0 12px;
+        font-size: 22px;
+        font-weight: 700;
+    }
+    .cms-prose p,
+    .cms-prose li {
+        font-size: 18px;
+        line-height: 160%;
+    }
+    .cms-prose p {
+        margin: 12px 0;
+    }
+    .cms-prose ul:not(.plain),
+    .cms-prose ol {
+        margin: 12px 0;
+        padding-left: 28px;
+    }
+    .cms-prose ul:not(.plain) {
+        list-style: disc;
+    }
+    .cms-prose ol {
+        list-style: decimal;
+    }
+    .cms-prose li {
+        margin: 4px 0;
+    }
+    /* Inline code in running text only; code blocks style themselves. */
+    .cms-prose p > code,
+    .cms-prose li > code,
+    .cms-prose td > code {
+        padding: 1px 6px;
+        border-radius: 6px;
+        background: var(--color-tone2);
+        font-size: 0.9em;
+        color: var(--color-black);
+    }
+    /* `separate` + zero spacing, because a collapsed table ignores border-radius. */
+    .cms-prose > table {
+        width: 100%;
+        margin: 24px 0;
+        border-collapse: separate;
+        border-spacing: 0;
+        border-radius: 16px;
+        background: #ffffff;
+        box-shadow: 6px 6px 0 var(--color-drop-shadow);
+    }
+    .cms-prose > table th:first-child {
+        border-top-left-radius: 16px;
+    }
+    .cms-prose > table th:last-child {
+        border-top-right-radius: 16px;
+    }
+    .cms-prose > table th {
+        padding: 12px 20px;
+        text-align: left;
+        font-weight: 700;
+        color: #ffffff;
+        background: var(--color-black);
+    }
+    .cms-prose > table td {
+        padding: 10px 20px;
+        border-top: 2px solid var(--color-tone2);
+        font-size: 18px;
+    }
+    .cms-prose p a,
+    .cms-prose li a {
+        text-decoration: underline;
+        color: #1a6fa3;
+    }
+}

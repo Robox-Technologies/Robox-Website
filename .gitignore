@@ -33,3 +33,4 @@ pnpm-debug.log*
 main.py
 # Working notes: plans, reviews, checklists
 handoffs/
+docs/python-docs-writeup.md

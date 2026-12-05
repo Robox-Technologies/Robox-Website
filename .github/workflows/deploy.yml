@@ -13,7 +13,13 @@ name: Deploy
 #   TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET  (Tailscale OAuth client, tag:ci)
 #   STRIPE_SECRET_KEY  build-time product fetch: a READ-ONLY restricted key (Products + Prices: read); live in production, test in development
 # Environment variables (public values inlined into the build):
-#   STRIPE_PUBLISHABLE_KEY, GOOGLE_MAPS_API_KEY, SITE_URL, CMS_URL
+#   STRIPE_PUBLISHABLE_KEY, GOOGLE_MAPS_API_KEY, SITE_URL
+#   ANDESINE_API_URL  the CMS API, https://robox-prod.tailf3527a.ts.net:8443 (tailnet only)
+# and the secret ANDESINE_READ_KEY: an AndesineCMS API key with read:publishing only.
+#
+# /resources, /community, their files and the /api/redirect short links are read from the CMS at
+# build time, so the build joins the tailnet (tag:ci) when ANDESINE_API_URL is set. After
+# publishing in the CMS, run this workflow to put the changes live.
 
 on:
     push:
@@ -55,6 +61,14 @@ jobs:
             - name: Audit production dependencies
               run: npm audit --omit=dev --audit-level=high
 
+            - name: Join tailnet to read the CMS (ephemeral)
+              if: vars.ANDESINE_API_URL != ''
+              uses: tailscale/github-action@v3
+              with:
+                  oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+                  oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+                  tags: tag:ci
+
             - name: Build
               env:
                   NODE_OPTIONS: --max-old-space-size=6144
@@ -62,7 +76,8 @@ jobs:
                   STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
                   GOOGLE_MAPS_API_KEY: ${{ vars.GOOGLE_MAPS_API_KEY }}
                   SITE_URL: ${{ vars.SITE_URL }}
-                  CMS_URL: ${{ vars.CMS_URL }}
+                  ANDESINE_API_URL: ${{ vars.ANDESINE_API_URL }}
+                  ANDESINE_READ_KEY: ${{ secrets.ANDESINE_READ_KEY }}
                   FORCE_CACHE: 'true'
               run: |
                   set -euo pipefail

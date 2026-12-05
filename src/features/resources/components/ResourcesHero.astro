@@ -1,0 +1,21 @@
+---
+import PageHero from '@/components/pageHero'
+import eyes from '@/images/goobers/eyes.svg'
+
+interface Props {
+    title: string
+}
+
+const { title } = Astro.props
+---
+
+<PageHero gradient="positive" className="bg-black" leftWidth="62%" lineWidth="20px" overlap="10vw">
+    <div slot="left" class="h-full bg-blue">
+        <div class="flex h-full w-full flex-col items-start justify-end gap-3 p-8 md:p-12">
+            <h1 class="text-5xl text-white">{title}</h1>
+        </div>
+    </div>
+    <div slot="right" class="relative h-full w-full overflow-hidden bg-yellow">
+        <img src={eyes.src} alt="" aria-hidden="true" class="eyes absolute top-8 right-8 w-48.75 max-w-[45%]" />
+    </div>
+</PageHero>

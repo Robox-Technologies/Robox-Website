@@ -1,0 +1,47 @@
+---
+import StandardLayout from '@/layouts/StandardLayout.astro'
+import { COMMUNITY_ROOT, type CommunityArticlePost } from '../types/communityPost'
+import PostMeta from './PostMeta.astro'
+import PostThumbnail from './PostThumbnail.astro'
+import '@/features/resources/styles/codeAndCallouts.css'
+import '@/styles/cmsProse.css'
+
+interface Props {
+    post: CommunityArticlePost
+}
+
+const { post } = Astro.props
+---
+
+<StandardLayout title={`${post.title} · Community`} description={post.description}>
+    {
+        post.thumbnail ? (
+            <PostThumbnail thumbnail={post.thumbnail} loading="eager" class="h-72 w-full object-cover md:h-110" />
+        ) : (
+            <div class="h-24 w-full bg-red" aria-hidden="true" />
+        )
+    }
+
+    <article class="mx-auto flex w-full max-w-195 flex-col gap-6 px-8 py-12">
+        <p class="text-lg font-bold">
+            <a href={COMMUNITY_ROOT} class="community-crumb underline-offset-4 hover:underline">← Community</a>
+        </p>
+        <h1 class="-mt-3 text-4xl md:text-5xl">{post.title}</h1>
+        <PostMeta author={post.author} organisation={post.organisation} postedAt={post.postedAt} class="text-base" />
+        {post.description && <p class="text-xl leading-[150%]">{post.description}</p>}
+        <div class="cms-prose">
+            <slot />
+        </div>
+    </article>
+</StandardLayout>
+
+<style>
+    /* Clears 4.5:1 on the page background. */
+    .community-crumb {
+        color: #1a6fa3;
+    }
+</style>
+
+<script>
+    import '@/features/resources/copyCode'
+</script>

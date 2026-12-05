@@ -85,7 +85,7 @@ const fallback = await getImage({
 })
 
 // Inline icon path rather than the React FontAwesome component: the hero has no
-// island, so that would be the page's only hydration cost. As in ResourceCard.
+// island, so that would be the page's only hydration cost.
 const [iconWidth, iconHeight, , , iconPath] = faChevronDown.icon
 const chevron = Array.isArray(iconPath) ? iconPath.join(' ') : iconPath
 ---

@@ -1,0 +1,35 @@
+---
+import { ACCENT_BG, type ResourceCategory } from '../categories'
+import ResourceLink from './ResourceLink.astro'
+
+interface Props {
+    category: ResourceCategory
+}
+
+const { category } = Astro.props
+const lightText = category.accent === 'blue' || category.accent === 'red'
+---
+
+<section id={category.id} class="box-shadow flex scroll-mt-24 flex-col overflow-hidden rounded-3xl bg-white">
+    {/* Only large text sits on the brand colour: small text on green or blue falls short of 4.5:1. */}
+    <div class:list={['flex flex-col items-start gap-3 p-8', ACCENT_BG[category.accent]]}>
+        <span class="rounded-full bg-white px-3 py-1 text-sm font-extrabold tracking-wider uppercase">{category.tag}</span>
+        <h3 class:list={['text-4xl font-extrabold', lightText && 'text-white']}>{category.title}</h3>
+    </div>
+    <div class="flex flex-1 flex-col gap-6 px-8 py-6">
+        <p class="text-lg leading-[150%]">{category.blurb}</p>
+        {
+            category.pages.length > 0 ? (
+                <ul class="plain flex flex-1 flex-col gap-1">
+                    {category.pages.map((page) => (
+                        <li>
+                            <ResourceLink page={page} accent={category.accent} />
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p class="text-lg text-[#5c6b70]">Coming soon.</p>
+            )
+        }
+    </div>
+</section>

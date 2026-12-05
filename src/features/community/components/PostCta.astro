@@ -1,0 +1,33 @@
+---
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faArrowUpRightFromSquare, faDownload } from '@fortawesome/free-solid-svg-icons'
+import { opensNewTab, postHref } from '../utils/postLinks'
+import type { CommunityPost } from '../types/communityPost'
+
+interface Props {
+    post: CommunityPost
+    class?: string
+}
+
+const CTA = {
+    article: { label: 'Read more', icon: undefined },
+    file: { label: 'Download', icon: faDownload },
+    url: { label: 'Visit', icon: faArrowUpRightFromSquare },
+} as const
+
+const { post, class: className } = Astro.props
+const { label, icon } = CTA[post.kind]
+const newTab = opensNewTab(post)
+---
+
+{/* Raw <a> rather than Button, which doesn't type target/rel. */}
+<a
+    href={postHref(post)}
+    target={newTab ? '_blank' : undefined}
+    rel={newTab ? 'noopener noreferrer' : undefined}
+    class:list={['button-interactive inline-flex items-center gap-2 self-start rounded-xl bg-blue px-4 py-2 text-sm font-bold text-white', className]}
+>
+    {label}
+    {icon && <FontAwesomeIcon icon={icon} aria-hidden="true" />}
+    <span class="sr-only">: {post.title}{newTab && ' (opens in a new tab)'}</span>
+</a>
