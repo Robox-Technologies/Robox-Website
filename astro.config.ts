@@ -14,6 +14,8 @@ import sitemap from '@astrojs/sitemap'
 import { unified } from '@astrojs/markdown-remark'
 import RoboxSectionize from './astro/integrations/markdown/roboxSectionize'
 import { reloadFeatureActions } from './astro/vite/reloadFeatureActions'
+import RoboxResources from './astro/integrations/markdown/roboxResources'
+import { roboxCodeTheme } from './src/features/resources/codeTheme'
 import { syncPyodideAssets } from './astro/integrations/pyodide/syncPyodideAssets'
 import { syncRoboxlibAssets } from './astro/integrations/roboxlib/syncRoboxlibAssets'
 import { isNoindex, PRODUCTION_ORIGIN } from './src/data/seo'
@@ -32,6 +34,9 @@ export default defineConfig({
      */
     site: process.env.SITE_URL ?? PRODUCTION_ORIGIN,
     output: 'static',
+    redirects: {
+        '/teacher': '/resources',
+    },
     /*
      * Vite only exposes `PUBLIC_`-prefixed variables to client code, so the
      * publishable key has to be declared here to reach the browser under its
@@ -120,7 +125,9 @@ export default defineConfig({
         },
     },
     markdown: {
-        processor: unified({ remarkPlugins: [RoboxSectionize] }),
+        processor: unified({ remarkPlugins: [RoboxSectionize, RoboxResources] }),
+        // Applies to every Markdown code block on the site, not just resource articles.
+        shikiConfig: { theme: roboxCodeTheme },
     },
 })
 function transformIOSBuild(): AstroIntegration {

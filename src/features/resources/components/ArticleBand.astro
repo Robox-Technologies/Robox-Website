@@ -1,0 +1,33 @@
+---
+import Clipper from '@/components/Clipper'
+import eyes from '@/images/goobers/eyes.svg'
+import { ACCENT_BG, ACCENT_INK, RESOURCES_ROOT, type ResourceCategory } from '../categories'
+
+interface Props {
+    title: string
+    category: ResourceCategory
+}
+
+const { title, category } = Astro.props
+const ink = ACCENT_INK[category.accent]
+---
+
+<section class:list={['relative flex h-56 w-full overflow-hidden', ACCENT_BG[category.accent]]}>
+    <div class="relative z-10 flex flex-1 flex-col justify-end p-8 md:px-16">
+        {/* Spans are coloured explicitly (the base layer darkens them), and kept 20px bold so 3:1 is enough on the accent. */}
+        <p class="mb-2 text-xl font-bold">
+            <a href={RESOURCES_ROOT} class:list={['underline-offset-4 hover:underline', ink]}>Resources</a>
+            <span class:list={['mx-1', ink]}>/</span>
+            <a href={`${RESOURCES_ROOT}#${category.id}`} class:list={['underline-offset-4 hover:underline', ink]}>{category.title}</a>
+        </p>
+        <h1 class:list={['text-4xl md:text-5xl', ink]}>{title}</h1>
+    </div>
+    <Clipper
+        className={`relative hidden h-full w-[30%] max-w-95 md:block ${category.accent === 'yellow' ? 'bg-blue' : 'bg-yellow'}`}
+        side="left"
+        gradient="positive"
+        overhang="64px"
+    >
+        <img src={eyes.src} alt="" aria-hidden="true" class="eyes absolute top-8 right-10 w-37.5" />
+    </Clipper>
+</section>
