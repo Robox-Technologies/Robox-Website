@@ -90,7 +90,7 @@
         "sql.js": "1.11.0",
         "tailwind-csstree": "^0.4.2",
         "typescript-eslint": "^8.58.0",
-        "vitest": "^4.1.11"
+        "vitest": "^5.1.2"
     },
     "overrides": {
         "postcss": "^8.5.26",
