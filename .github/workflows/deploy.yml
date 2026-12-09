@@ -92,7 +92,7 @@ jobs:
                   tar -czf "$RUNNER_TEMP/release.tgz" $OUT node_modules package.json
                   ls -lh "$RUNNER_TEMP/release.tgz"
 
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v7
               with:
                   name: release
                   path: ${{ runner.temp }}/release.tgz
