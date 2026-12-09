@@ -31,7 +31,7 @@
         "@blockly/field-colour": "^6.0.11",
         "@capacitor-community/bluetooth-le": "^8.1.0",
         "@capacitor-community/sqlite": "^8.1.0",
-        "@capacitor/core": "^8.0.2",
+        "@capacitor/core": "^9.1.0",
         "@capacitor/ios": "^8.0.2",
         "@fortawesome/fontawesome-svg-core": "^7.1.0",
         "@fortawesome/free-brands-svg-icons": "^7.1.0",
