@@ -63,7 +63,7 @@ jobs:
 
             - name: Join tailnet to read the CMS (ephemeral)
               if: vars.ANDESINE_API_URL != ''
-              uses: tailscale/github-action@v3
+              uses: tailscale/github-action@v4
               with:
                   oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
                   oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
@@ -114,7 +114,7 @@ jobs:
                   name: release
 
             - name: Join tailnet (ephemeral)
-              uses: tailscale/github-action@v3
+              uses: tailscale/github-action@v4
               with:
                   oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
                   oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
